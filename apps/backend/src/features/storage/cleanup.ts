@@ -1,7 +1,7 @@
 import type { Prisma, PrismaClient } from '@prisma/client';
 import { confirmStorageDeletion, type StorageLifecycleTransaction } from './lifecycle.js';
 
-type CleanupDatabase = Pick<PrismaClient, '$transaction' | 'printFile'>;
+export type CleanupDatabase = Pick<PrismaClient, '$transaction' | 'printFile'>;
 type ObjectStorage = {
   deleteObject(key: string): Promise<void>;
 };
