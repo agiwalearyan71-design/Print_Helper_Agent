@@ -31,7 +31,7 @@ export async function reserveStorageBytes(
     throw new Error('Reservation must be a positive safe integer.');
   }
 
-  const rows = await tx.$queryRaw<QuotaRow[]>` 
+  const rows = await tx.$queryRaw<QuotaRow[]>`
     SELECT "reservedBytes", "storedBytes"
     FROM "StorageQuota"
     WHERE "id" = 1
