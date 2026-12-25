@@ -1,8 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import {
-  reserveStorageBytes,
-  type StorageQuotaTransaction,
-} from './quota.js';
+import { reserveStorageBytes, type StorageQuotaTransaction } from './quota.js';
 import { STORAGE_STOP_BYTES, STORAGE_WARNING_BYTES } from './policy.js';
 
 function transactionWithQuota(reservedBytes: bigint, storedBytes: bigint) {
@@ -15,7 +12,6 @@ function transactionWithQuota(reservedBytes: bigint, storedBytes: bigint) {
 describe('database storage reservations', () => {
   it('locks the shared quota row before reserving bytes', async () => {
     const { tx, queryRaw, executeRaw } = transactionWithQuota(100n, 200n);
-
     const result = await reserveStorageBytes(tx, 50);
 
     expect(result).toEqual({
@@ -26,14 +22,13 @@ describe('database storage reservations', () => {
       projectedBytes: 350,
     });
     expect(queryRaw).toHaveBeenCalledOnce();
-    expect(queryRaw.mock.calls[0]![0].join(' ')).toContain('FOR UPDATE');
+    expect(queryRaw.mock.calls[0]![0].strings.join(' ')).toContain('FOR UPDATE');
     expect(executeRaw).toHaveBeenCalledOnce();
-    expect(executeRaw.mock.calls[0]![0].join(' ')).toContain('<= ');
+    expect(executeRaw.mock.calls[0]![0].strings.join(' ')).toContain('<= ');
   });
 
   it('warns when the reservation reaches the warning threshold', async () => {
     const { tx, executeRaw } = transactionWithQuota(BigInt(STORAGE_WARNING_BYTES - 1), 0n);
-
     const result = await reserveStorageBytes(tx, 1);
 
     expect(result.allowed).toBe(true);
@@ -43,7 +38,6 @@ describe('database storage reservations', () => {
 
   it('does not update the quota when the hard stop would be exceeded', async () => {
     const { tx, executeRaw } = transactionWithQuota(BigInt(STORAGE_STOP_BYTES), 0n);
-
     const result = await reserveStorageBytes(tx, 1);
 
     expect(result.allowed).toBe(false);
