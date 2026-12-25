@@ -25,9 +25,11 @@ for (const [path, methods] of Object.entries(spec.paths)) {
     if (path.startsWith('/agent/')) assert.deepEqual(operation.security, [{ AgentKey: [] }]);
   }
 }
-assert.match(read('amplify.yml'), /appRoot: apps\/frontend/);
-assert.match(read('amplify.yml'), /baseDirectory: apps\/frontend\/dist/);
-assert.match(read('amplify.yml'), /VITE_ADMIN_PREVIEW=false/);
+const routes = JSON.parse(read('apps/frontend/public/_routes.json'));
+assert.deepEqual(routes, { version: 1, include: ['/api/v1/*'], exclude: [] });
+assert.match(read('functions/api/v1/[[path]].js'), /proxyApi/);
+const manifest = JSON.parse(read('package.json'));
+assert.equal(manifest.scripts['build:pages'], 'npm run build -w @rn/frontend');
 const workflow = read('.github/workflows/verify.yml');
 assert.match(workflow, /workflow_dispatch:/);
 assert(!/^\s*(push|pull_request|schedule):/m.test(workflow));
