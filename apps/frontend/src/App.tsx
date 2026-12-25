@@ -2,12 +2,20 @@ import { useEffect, useState } from 'react';
 import { AdminDashboard } from './features/admin/AdminDashboard';
 import type { DashboardData } from './features/admin/types';
 import { ApiError, getAdmin, getDashboard, signOut } from './services/adminApi';
+import { OwnerApp } from './features/shop/OwnerApp';
 import { LoginForm } from './features/auth/LoginForm';
 type State =
   | { kind: 'loading' }
   | { kind: 'denied' | 'error'; message: string; status?: number }
   | { kind: 'ready'; data: DashboardData; username: string; preview: boolean };
 export default function App() {
+  return window.location.pathname === '/shop' || window.location.pathname === '/shop/' ? (
+    <OwnerApp />
+  ) : (
+    <AdminApp />
+  );
+}
+function AdminApp() {
   const [state, setState] = useState<State>({ kind: 'loading' }),
     [count, setCount] = useState(0),
     [logoutError, setLogoutError] = useState('');

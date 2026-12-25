@@ -17,6 +17,7 @@ interface DashboardShellProps<T extends string> {
   selected: T;
   onSelect: (id: T) => void;
   username: string;
+  workspace?: 'admin' | 'shop';
   onRefresh: () => void;
   onLogout?: () => Promise<void>;
   children: ReactNode;
@@ -27,6 +28,7 @@ export function DashboardShell<T extends string>({
   selected,
   onSelect,
   username,
+  workspace = 'admin',
   onRefresh,
   onLogout,
   children,
@@ -54,14 +56,19 @@ export function DashboardShell<T extends string>({
             <p className="font-heading text-base font-extrabold leading-tight text-white">
               RN Automation
             </p>
-            <p className="mt-0.5 text-xs text-sidebar-muted">Super Admin</p>
+            <p className="mt-0.5 text-xs text-sidebar-muted">
+              {workspace === 'admin' ? 'Super Admin' : 'Shop Owner'}
+            </p>
           </div>
         </div>
-        <nav aria-label="Admin navigation" className="flex flex-wrap gap-1.5 lg:flex-col">
+        <nav
+          aria-label={workspace === 'admin' ? 'Admin navigation' : 'Shop navigation'}
+          className="flex flex-wrap gap-1.5 lg:flex-col"
+        >
           <p
             className={`hidden px-2 pb-1 text-xs font-semibold uppercase tracking-wider text-sidebar-muted ${collapsed ? '' : 'lg:block'}`}
           >
-            Platform
+            {workspace === 'admin' ? 'Platform' : 'Shop'}
           </p>
           {items.map(({ id, label, icon: Icon }) => (
             <button
@@ -86,7 +93,9 @@ export function DashboardShell<T extends string>({
           </span>
           <div className={`min-w-0 ${collapsed ? 'lg:hidden' : ''}`}>
             <p className="truncate text-xs font-semibold text-white">{username}</p>
-            <p className="text-xs text-sidebar-muted">Platform administrator</p>
+            <p className="text-xs text-sidebar-muted">
+              {workspace === 'admin' ? 'Platform administrator' : 'Shop owner'}
+            </p>
           </div>
         </div>
       </aside>
@@ -103,7 +112,9 @@ export function DashboardShell<T extends string>({
               <CollapseIcon aria-hidden="true" className="size-5" strokeWidth={1.8} />
             </button>
             <div>
-              <p className="text-xs text-muted">Administrator workspace</p>
+              <p className="text-xs text-muted">
+                {workspace === 'admin' ? 'Administrator workspace' : 'Shop workspace'}
+              </p>
               <p className="font-heading font-bold">{current?.label}</p>
             </div>
           </div>
