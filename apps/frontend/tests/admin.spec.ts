@@ -87,3 +87,31 @@ test('mobile admin stays inside viewport and actions remain disabled', async ({ 
     ).toBe(true);
   }
 });
+
+test('authenticated admin can submit shop registration, then reload data', async ({ page }) => {
+  const { sample } = await import('../src/features/admin/fixtures');
+  let submitted = false;
+  await page.route('**/api/v1/auth/session', (r) =>
+    r.fulfill({ status: 200, json: { role: 'super_admin', username: 'test_admin' } }),
+  );
+  await page.route('**/api/v1/admin/dashboard', (r) => r.fulfill({ status: 200, json: sample }));
+  await page.route('**/api/v1/admin/shops', async (r) => {
+    expect(r.request().method()).toBe('POST');
+    expect(r.request().postDataJSON()).toEqual({
+      name: 'Test Print',
+      username: 'test_owner',
+      password: 'not-a-real-password',
+    });
+    submitted = true;
+    await r.fulfill({ status: 201, json: { id: 'test', code: 'CAFE-TEST' } });
+  });
+  await page.goto('http://127.0.0.1:4174');
+  await expect(page.getByRole('heading', { name: 'Shops & trials' })).toBeVisible();
+  await page.getByRole('textbox', { name: 'Shop name' }).fill('Test Print');
+  await page.getByRole('textbox', { name: 'Owner username' }).fill('test_owner');
+  await page.getByLabel('Initial owner password').fill('not-a-real-password');
+  await page.getByRole('button', { name: 'Create shop' }).click();
+  await expect.poll(() => submitted).toBe(true);
+  await expect(page.getByRole('heading', { name: 'Shops & trials' })).toBeVisible();
+  await expect(page.getByLabel('Initial owner password')).toHaveValue('');
+});

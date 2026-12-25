@@ -4,7 +4,7 @@ import helmet from 'helmet';
 import type { Config } from './config/env.js';
 import { HttpError, errors, notFound } from './middleware/errors.js';
 import { authRouter } from './features/auth/router.js';
-import { requireAdmin } from './features/auth/session.js';
+import { adminRouter } from './features/admin/router.js';
 import { healthRouter } from './routes/health.js';
 
 export function createApp(config: Config, db?: PrismaClient) {
@@ -35,10 +35,7 @@ export function createApp(config: Config, db?: PrismaClient) {
   app.use(express.json({ limit: '64kb' }));
   app.use('/api/v1', healthRouter(db));
   app.use('/api/v1/auth', authRouter(config, db));
-  app.get('/api/v1/admin/dashboard', async (req, _res) => {
-    await requireAdmin(db, req);
-    throw new HttpError(503, 'ADMIN_NOT_READY', 'Admin dashboard integration pending');
-  });
+  app.use('/api/v1/admin', adminRouter(db));
   app.use(notFound);
   app.use(errors);
   return app;
