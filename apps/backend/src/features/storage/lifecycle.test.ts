@@ -37,8 +37,12 @@ describe('storage quota lifecycle', () => {
       data: { status: 'uploaded' },
     });
     expect(executeRaw).toHaveBeenCalledOnce();
-    expect(executeRaw.mock.calls[0]![0].join(' ')).toContain('"reservedBytes" = "reservedBytes" -');
-    expect(executeRaw.mock.calls[0]![0].join(' ')).toContain('"storedBytes" = "storedBytes" +');
+    expect(executeRaw.mock.calls[0]![0].join(' ')).toContain(
+      '"reservedBytes" = "reservedBytes" -',
+    );
+    expect(executeRaw.mock.calls[0]![0].join(' ')).toContain(
+      '"storedBytes" = "storedBytes" +',
+    );
   });
 
   it('releases an expired pending reservation', async () => {
@@ -68,7 +72,9 @@ describe('storage quota lifecycle', () => {
       where: { id: 'file-3', status: 'uploaded' },
       data: { status: 'deleted' },
     });
-    expect(executeRaw.mock.calls[0]![0].join(' ')).toContain('"storedBytes" = "storedBytes" -');
+    expect(executeRaw.mock.calls[0]![0].join(' ')).toContain(
+      '"storedBytes" = "storedBytes" -',
+    );
   });
 
   it('is idempotent when the target state is already reached', async () => {
