@@ -5,7 +5,10 @@ import { STORAGE_STOP_BYTES, STORAGE_WARNING_BYTES } from './policy.js';
 function transactionWithQuota(reservedBytes: bigint, storedBytes: bigint) {
   const queryRaw = vi.fn().mockResolvedValue([{ reservedBytes, storedBytes }]);
   const executeRaw = vi.fn().mockResolvedValue(1);
-  const tx = { $queryRaw: queryRaw, $executeRaw: executeRaw } as unknown as StorageQuotaTransaction;
+  const tx = {
+    $queryRaw: queryRaw,
+    $executeRaw: executeRaw,
+  } as unknown as StorageQuotaTransaction;
   return { tx, queryRaw, executeRaw };
 }
 
@@ -24,7 +27,7 @@ describe('database storage reservations', () => {
     expect(queryRaw).toHaveBeenCalledOnce();
     expect(queryRaw.mock.calls[0]![0].join(' ')).toContain('FOR UPDATE');
     expect(executeRaw).toHaveBeenCalledOnce();
-    expect(executeRaw.mock.calls[0]![0].strings.join(' ')).toContain('<= ');
+    expect(executeRaw.mock.calls[0]![0].join(' ')).toContain('<= ');
   });
 
   it('warns when the reservation reaches the warning threshold', async () => {
