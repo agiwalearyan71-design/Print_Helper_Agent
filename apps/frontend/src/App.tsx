@@ -1,14 +1,16 @@
 import { useEffect, useState } from 'react';
 import { AdminDashboard } from './features/admin/AdminDashboard';
 import type { DashboardData } from './features/admin/types';
-import { ApiError, getAdmin, getDashboard } from './services/adminApi';
+import { ApiError, getAdmin, getDashboard, signOut } from './services/adminApi';
+import { LoginForm } from './features/auth/LoginForm';
 type State =
   | { kind: 'loading' }
-  | { kind: 'denied' | 'error'; message: string }
+  | { kind: 'denied' | 'error'; message: string; status?: number }
   | { kind: 'ready'; data: DashboardData; username: string; preview: boolean };
 export default function App() {
   const [state, setState] = useState<State>({ kind: 'loading' }),
-    [count, setCount] = useState(0);
+    [count, setCount] = useState(0),
+    [logoutError, setLogoutError] = useState('');
   useEffect(() => {
     const controller = new AbortController();
     let live = true;
@@ -34,6 +36,7 @@ export default function App() {
           setState({
             kind:
               error instanceof ApiError && [401, 403].includes(error.status) ? 'denied' : 'error',
+            status: error instanceof ApiError ? error.status : undefined,
             message:
               error instanceof ApiError
                 ? error.message
@@ -54,6 +57,14 @@ export default function App() {
         username={state.username}
         preview={state.preview}
         onRefresh={() => setCount((c) => c + 1)}
+        onLogout={
+          state.preview
+            ? undefined
+            : async () => {
+                await signOut();
+                setCount((c) => c + 1);
+              }
+        }
       />
     );
   return (
@@ -73,6 +84,30 @@ export default function App() {
         <p className="muted mt-3" role="status">
           {state.kind === 'loading' ? 'Verifying the server session…' : state.message}
         </p>
+        {state.kind === 'denied' && state.status === 401 && (
+          <LoginForm onSuccess={() => setCount((c) => c + 1)} />
+        )}
+        {state.kind !== 'loading' && state.status !== 401 && (
+          <button
+            className="button mt-5 mr-2"
+            onClick={async () => {
+              try {
+                await signOut();
+                setLogoutError('');
+                setCount((c) => c + 1);
+              } catch {
+                setLogoutError('Logout failed. Retry.');
+              }
+            }}
+          >
+            Sign out
+          </button>
+        )}
+        {logoutError && (
+          <p role="alert" className="text-red-700">
+            {logoutError}
+          </p>
+        )}
         {state.kind !== 'loading' && (
           <button className="primary mt-5" onClick={() => setCount((c) => c + 1)}>
             Retry

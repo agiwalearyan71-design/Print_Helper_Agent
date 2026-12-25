@@ -18,6 +18,7 @@ interface DashboardShellProps<T extends string> {
   onSelect: (id: T) => void;
   username: string;
   onRefresh: () => void;
+  onLogout?: () => Promise<void>;
   children: ReactNode;
 }
 /** Shared responsive navigation shell; admin actions remain read-only in this increment. */
@@ -27,9 +28,12 @@ export function DashboardShell<T extends string>({
   onSelect,
   username,
   onRefresh,
+  onLogout,
   children,
 }: DashboardShellProps<T>) {
   const [collapsed, setCollapsed] = useState(false);
+  const [logoutError, setLogoutError] = useState(''),
+    [loggingOut, setLoggingOut] = useState(false);
   const CollapseIcon = collapsed ? PanelLeftOpen : PanelLeftClose;
   const current = items.find((item) => item.id === selected);
   return (
@@ -114,12 +118,29 @@ export function DashboardShell<T extends string>({
             <button
               type="button"
               className="button"
-              disabled
-              title="Logout requires the authentication backend"
+              disabled={!onLogout || loggingOut}
+              onClick={async () => {
+                if (!onLogout) return;
+                setLoggingOut(true);
+                setLogoutError('');
+                try {
+                  await onLogout();
+                } catch {
+                  setLogoutError('Logout failed. Retry.');
+                } finally {
+                  setLoggingOut(false);
+                }
+              }}
+              title={!onLogout ? 'Logout disabled in preview' : 'Sign out'}
             >
               <LogOut aria-hidden="true" className="size-4" strokeWidth={1.8} />
               Logout
             </button>
+            {logoutError && (
+              <p role="alert" className="text-sm text-red-700">
+                {logoutError}
+              </p>
+            )}
           </div>
         </header>
         <main className="mx-auto max-w-[1600px] space-y-4 p-4 sm:p-6">{children}</main>
