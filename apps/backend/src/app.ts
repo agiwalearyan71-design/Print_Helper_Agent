@@ -39,9 +39,9 @@ export function createApp(config: Config, db?: PrismaClient) {
   app.use(express.json({ limit: '64kb' }));
   app.use('/api/v1', healthRouter(db));
   app.use('/api/v1/auth', authRouter(config, db));
-  app.use('/api/v1/admin', adminRouter(db));
+  app.use('/api/v1/admin', adminRouter(db, config));
   app.use('/api/v1/shop', shopRouter(db));
-  app.use('/api/v1/public', publicShopRouter(db));
+  app.use('/api/v1/public', publicShopRouter(db, config));
   app.use(notFound);
   app.use(errors);
   return app;

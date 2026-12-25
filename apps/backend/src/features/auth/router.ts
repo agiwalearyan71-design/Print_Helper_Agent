@@ -6,11 +6,14 @@ import { HttpError } from '../../middleware/errors.js';
 import { usernameSchema, verifyPassword } from './password.js';
 import { newSession, requireSession, revokeSession } from './session.js';
 import { createLoginLimiter } from './rate-limit.js';
+import { registrationRouter } from './registration.js';
+import { effectiveStatus } from '../admin/dashboard.js';
 const loginSchema = z
   .object({ username: usernameSchema, password: z.string().min(1).max(128) })
   .strict();
 export function authRouter(config: Config, db?: PrismaClient) {
   const router = Router();
+  router.use(registrationRouter(config, db));
   const limit = createLoginLimiter();
   router.post('/login', async (req, res) => {
     if (!db) throw new HttpError(503, 'DATABASE_UNAVAILABLE', 'Database unavailable');
@@ -24,9 +27,7 @@ export function authRouter(config: Config, db?: PrismaClient) {
       !valid ||
       !user?.enabled ||
       (user.role === 'cafe_owner' &&
-        (!user.shop ||
-          ['suspended', 'expired'].includes(user.shop.status) ||
-          (user.shop.status === 'trial' && user.shop.trialEndsAt <= new Date())))
+        (!user.shop || !['active', 'trial'].includes(effectiveStatus(user.shop, new Date()))))
     )
       throw new HttpError(401, 'INVALID_CREDENTIALS', 'Invalid username or password');
     await newSession(db, user.id, req, res, config);

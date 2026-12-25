@@ -1,4 +1,9 @@
 import { z } from 'zod';
+const emailAddress = z.email();
+const sender = z.string().trim().refine(
+  (value) => emailAddress.safeParse(value).success || /^.+\s<[^<>\s]+@[^<>\s]+>$/.test(value),
+  'A valid sender email address is required',
+).optional();
 const schema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   DATABASE_URL: z
@@ -10,6 +15,11 @@ const schema = z.object({
     .url()
     .default('http://localhost:5173')
     .transform((value) => new URL(value).origin),
+  RESEND_API_KEY: z.string().min(1).optional(),
+  EMAIL_FROM: sender,
+  ADMIN_NOTIFICATION_EMAIL: z.email().optional(),
+  SHOPKEEPER_EMAIL_DELIVERY_ENABLED: z.enum(['true', 'false']).default('false').transform((value) => value === 'true'),
+  TEST_EMAIL_RECIPIENT: z.email().optional(),
 });
 export type Config = z.infer<typeof schema>;
 export function readConfig(source = process.env): Config {

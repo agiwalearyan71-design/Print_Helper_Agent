@@ -17,7 +17,9 @@ let base = '',
   adminId = '',
   shopId = '',
   adminCookie = '',
-  ownerCookie = '';
+  ownerCookie = '',
+  registeredShopId = '',
+  registrationIds: string[] = [];
 const get = (path: string, cookie: string) => fetch(base + path, { headers: { Cookie: cookie } });
 function post(path: string, data: unknown, cookie = '') {
   return fetch(base + path, {
@@ -51,9 +53,17 @@ describe.skipIf(!db)('admin control integration', () => {
   });
   afterAll(async () => {
     if (server) await new Promise<void>((r) => server!.close(() => r()));
+    if (registrationIds.length)
+      await db!.registrationRequest.deleteMany({ where: { id: { in: registrationIds } } });
     await db!.activityLog.deleteMany({ where: { actorId: adminId } });
+    await db!.upgradeRequest.deleteMany({ where: { shopId: { in: [shopId, registeredShopId] } } });
+    await db!.subscription.deleteMany({ where: { shopId } });
+    await db!.subscriptionPlan.deleteMany({ where: { code: prefix + '-plan' } });
     await db!.device.deleteMany({ where: { shopId } });
-    await db!.user.deleteMany({ where: { OR: [{ id: adminId }, { shopId }] } });
+    await db!.user.deleteMany({
+      where: { OR: [{ id: adminId }, { shopId }, { shopId: registeredShopId }] },
+    });
+    if (registeredShopId) await db!.shop.delete({ where: { id: registeredShopId } });
     if (shopId) await db!.shop.delete({ where: { id: shopId } });
     await db!.$disconnect();
   });
@@ -118,5 +128,142 @@ describe.skipIf(!db)('admin control integration', () => {
         .status,
     ).toBe(204);
     expect((await db!.shop.findUniqueOrThrow({ where: { id: shopId } })).status).toBe('active');
+    ownerCookie = await logIn(prefix + '-owner');
+  });
+  it('approves pending registrations and scopes the resulting profile and QR identity', async () => {
+    const registration = {
+      shopName: 'Request ' + prefix,
+      username: prefix + '-requested-owner',
+      email: prefix + '@example.test',
+      password,
+      contactPhone: '+91 9876543210',
+      address: '123 Test Street',
+    };
+    const submitted = await post('/auth/register', registration);
+    expect(submitted.status).toBe(202);
+    const pending = await submitted.json();
+    registrationIds.push(pending.id);
+    expect(pending.status).toBe('pending');
+    expect(await db!.user.findUnique({ where: { username: registration.username } })).toBeNull();
+    expect((await get('/admin/registrations', ownerCookie)).status).toBe(403);
+    const listed = await get('/admin/registrations', adminCookie);
+    expect((await listed.json()).some((item: { id: string }) => item.id === pending.id)).toBe(true);
+    const approved = await post('/admin/registrations/' + pending.id + '/approve', {}, adminCookie);
+    expect(approved.status).toBe(201);
+    registeredShopId = (await approved.json()).id;
+    const shop = await db!.shop.findUniqueOrThrow({
+      where: { id: registeredShopId },
+      include: { profile: true },
+    });
+    expect(shop.profile?.contactEmail).toBe(registration.email);
+    expect(shop.profile?.contactPhone).toBe(registration.contactPhone);
+    const qrResponse = await fetch(base + '/public/shops/' + shop.code + '/qr');
+    expect(qrResponse.status).toBe(200);
+    const qr = await qrResponse.json();
+    expect(qr.qrPayload).toBe('http://localhost:5173/print?shop=' + shop.code);
+    expect(qr.qrDataUrl).toMatch(/^data:image\/png;base64,/);
+    const registrationRow = await db!.registrationRequest.findUniqueOrThrow({
+      where: { id: pending.id },
+    });
+    expect(registrationRow.passwordHash).toMatch(/^retired:/);
+    expect(
+      (await post('/admin/registrations/' + pending.id + '/approve', {}, adminCookie)).status,
+    ).toBe(409);
+
+    const rejectedData = {
+      ...registration,
+      username: prefix + '-rejected',
+      email: prefix + '-rejected@example.test',
+    };
+    const rejectedSubmission = await post('/auth/register', rejectedData);
+    expect(rejectedSubmission.status).toBe(202);
+    const rejectedRequest = await rejectedSubmission.json();
+    registrationIds.push(rejectedRequest.id);
+    expect(
+      (
+        await post(
+          '/admin/registrations/' + rejectedRequest.id + '/reject',
+          { reviewNote: 'Please contact support.' },
+          ownerCookie,
+        )
+      ).status,
+    ).toBe(403);
+    expect(
+      (
+        await post(
+          '/admin/registrations/' + rejectedRequest.id + '/reject',
+          { reviewNote: 'Please contact support.' },
+          adminCookie,
+        )
+      ).status,
+    ).toBe(204);
+    const rejectedRow = await db!.registrationRequest.findUniqueOrThrow({
+      where: { id: rejectedRequest.id },
+    });
+    expect(rejectedRow.status).toBe('rejected');
+    expect(rejectedRow.reviewNote).toBe('Please contact support.');
+    expect(rejectedRow.passwordHash).toMatch(/^retired:/);
+  });
+  it('assigns, pauses, reactivates and cancels a subscription with access checks', async () => {
+    const planResponse = await post(
+      '/admin/plans',
+      {
+        code: prefix + '-plan',
+        name: 'Test plan',
+        description: 'Integration plan',
+        pricePaise: 12500,
+        durationDays: 30,
+        features: ['dashboard', 'printing'],
+        active: true,
+      },
+      adminCookie,
+    );
+    expect(planResponse.status).toBe(201);
+    const plan = await planResponse.json();
+    const assigned = await post(
+      '/admin/shops/' + shopId + '/subscription',
+      { planId: plan.id },
+      adminCookie,
+    );
+    expect(assigned.status).toBe(201);
+    const subscription = await assigned.json();
+    expect(subscription.pricePaise).toBe(12500);
+    expect(subscription.features).toEqual(['dashboard', 'printing']);
+    ownerCookie = await logIn(prefix + '-owner');
+    const dashboardResponse = await get('/shop/dashboard', ownerCookie);
+    const dashboardData = await dashboardResponse.json();
+    expect(dashboardData.currentPlan.plan).toBe(plan.code);
+    expect(dashboardData.currentPlan.assignedAt).toBeTruthy();
+    expect(
+      (
+        await post(
+          '/admin/subscriptions/' + subscription.id + '/action',
+          { action: 'pause' },
+          adminCookie,
+        )
+      ).status,
+    ).toBe(204);
+    expect((await get('/auth/session', ownerCookie)).status).toBe(403);
+    expect(
+      (
+        await post(
+          '/admin/subscriptions/' + subscription.id + '/action',
+          { action: 'reactivate' },
+          adminCookie,
+        )
+      ).status,
+    ).toBe(204);
+    ownerCookie = await logIn(prefix + '-owner');
+    expect((await get('/auth/session', ownerCookie)).status).toBe(200);
+    expect(
+      (
+        await post(
+          '/admin/subscriptions/' + subscription.id + '/action',
+          { action: 'cancel' },
+          adminCookie,
+        )
+      ).status,
+    ).toBe(204);
+    expect((await get('/auth/session', ownerCookie)).status).toBe(403);
   });
 });

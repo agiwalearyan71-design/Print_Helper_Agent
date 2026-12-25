@@ -4,6 +4,18 @@ import { z } from 'zod';
 import { newAgentKey, hashAgentKey } from '../agent/router.js';
 import { requireSession } from '../auth/session.js';
 import { HttpError } from '../../middleware/errors.js';
+import { effectiveStatus } from '../admin/dashboard.js';
+const profileSchema = z
+  .object({
+    shopName: z.string().trim().min(2).max(100).optional(),
+    contactEmail: z.union([z.email(), z.literal('')]).optional(),
+    contactPhone: z.string().trim().max(30).optional(),
+    address: z.string().trim().max(300).optional(),
+  })
+  .strict();
+const upgradeRequestSchema = z
+  .object({ planId: z.uuid(), note: z.string().trim().max(500).default('') })
+  .strict();
 export function shopRouter(db?: PrismaClient) {
   const router = Router();
   async function owner(req: Parameters<typeof requireSession>[1]) {
@@ -12,18 +24,129 @@ export function shopRouter(db?: PrismaClient) {
       throw new HttpError(403, 'FORBIDDEN', 'Shop owner access required');
     return { ...u, shopId: u.shopId };
   }
+  router.get('/profile', async (req, res) => {
+    const u = await owner(req);
+    const [shop, profile] = await Promise.all([
+      db!.shop.findUniqueOrThrow({ where: { id: u.shopId }, select: { name: true } }),
+      db!.shopProfile.upsert({
+        where: { shopId: u.shopId },
+        create: { shopId: u.shopId },
+        update: {},
+      }),
+    ]);
+    res.json({ shopName: shop.name, ...profile });
+  });
+  router.patch('/profile', async (req, res) => {
+    const u = await owner(req),
+      parsed = profileSchema.safeParse(req.body);
+    if (!parsed.success || !Object.keys(parsed.data ?? {}).length)
+      throw new HttpError(400, 'INVALID_INPUT', 'Invalid shop profile');
+    const { shopName, ...profileData } = parsed.data;
+    const profile = await db!.$transaction(async (tx) => {
+      if (shopName) await tx.shop.update({ where: { id: u.shopId }, data: { name: shopName } });
+      const value = await tx.shopProfile.upsert({
+        where: { shopId: u.shopId },
+        create: { shopId: u.shopId, ...profileData },
+        update: profileData,
+      });
+      await tx.activityLog.create({
+        data: {
+          actorId: u.id,
+          action: 'shop_profile_updated',
+          details: u.shopId,
+          ip: req.ip ?? '',
+        },
+      });
+      const updatedShop = await tx.shop.findUniqueOrThrow({
+        where: { id: u.shopId },
+        select: { name: true },
+      });
+      return { value, shopName: updatedShop.name };
+    });
+    res.json({ shopName: profile.shopName, ...profile.value });
+  });
+  router.get('/subscription/plans', async (req, res) => {
+    await owner(req);
+    res.json(
+      await db!.subscriptionPlan.findMany({
+        where: { active: true },
+        orderBy: { pricePaise: 'asc' },
+        select: {
+          id: true,
+          code: true,
+          name: true,
+          description: true,
+          pricePaise: true,
+          durationDays: true,
+          features: true,
+        },
+      }),
+    );
+  });
+  router.get('/subscription/upgrade-requests', async (req, res) => {
+    const u = await owner(req);
+    res.json(
+      await db!.upgradeRequest.findMany({
+        where: { shopId: u.shopId },
+        orderBy: { createdAt: 'desc' },
+        include: {
+          plan: {
+            select: {
+              code: true,
+              name: true,
+              pricePaise: true,
+              durationDays: true,
+              features: true,
+            },
+          },
+        },
+      }),
+    );
+  });
+  router.post('/subscription/upgrade-requests', async (req, res) => {
+    const u = await owner(req),
+      parsed = upgradeRequestSchema.safeParse(req.body);
+    if (!parsed.success) throw new HttpError(400, 'INVALID_INPUT', 'Invalid upgrade request');
+    const request = await db!.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "Shop" WHERE id=${u.shopId} FOR UPDATE`;
+      const plan = await tx.subscriptionPlan.findFirst({
+        where: { id: parsed.data.planId, active: true },
+        select: { id: true },
+      });
+      if (!plan) throw new HttpError(404, 'PLAN_NOT_FOUND', 'Active plan not found');
+      const pending = await tx.upgradeRequest.findFirst({
+        where: { shopId: u.shopId, status: 'pending' },
+        select: { id: true },
+      });
+      if (pending)
+        throw new HttpError(409, 'UPGRADE_REQUEST_PENDING', 'A request is already awaiting review');
+      const created = await tx.upgradeRequest.create({
+        data: { shopId: u.shopId, planId: plan.id, note: parsed.data.note },
+        select: { id: true, planId: true, status: true, note: true, createdAt: true },
+      });
+      await tx.activityLog.create({
+        data: { actorId: u.id, action: 'upgrade_requested', details: created.id, ip: req.ip ?? '' },
+      });
+      return created;
+    });
+    res.status(202).json(request);
+  });
   router.get('/dashboard', async (req, res) => {
     const u = await owner(req);
     const result = await db!.$transaction(
       async (tx) => {
         const shop = await tx.shop.findUniqueOrThrow({
           where: { id: u.shopId },
-          select: { name: true, code: true, status: true, trialEndsAt: true, accepting: true },
+          select: {
+            name: true,
+            code: true,
+            status: true,
+            trialEndsAt: true,
+            accessEndsAt: true,
+            accepting: true,
+          },
         });
-        if (
-          !['active', 'trial'].includes(shop.status) ||
-          (shop.status === 'trial' && shop.trialEndsAt <= new Date())
-        )
+        if (!['active', 'trial'].includes(effectiveStatus(shop, new Date())))
           throw new HttpError(403, 'SHOP_INACTIVE', 'Shop access unavailable');
         const [orders, devices, subscriptions, count, paid] = await Promise.all([
           tx.printOrder.findMany({
@@ -42,7 +165,16 @@ export function shopRouter(db?: PrismaClient) {
             where: { shopId: u.shopId },
             orderBy: { startsAt: 'desc' },
             take: 50,
-            select: { id: true, plan: true, status: true, startsAt: true, endsAt: true },
+            select: {
+              id: true,
+              plan: true,
+              status: true,
+              pricePaise: true,
+              features: true,
+              assignedAt: true,
+              startsAt: true,
+              endsAt: true,
+            },
           }),
           tx.printOrder.count({ where: { shopId: u.shopId } }),
           tx.printOrder.aggregate({
@@ -54,7 +186,20 @@ export function shopRouter(db?: PrismaClient) {
           shop,
           orders,
           devices,
-          subscriptions,
+          subscriptions: subscriptions.map((subscription) => ({
+            ...subscription,
+            status:
+              subscription.status === 'active' && subscription.endsAt <= new Date()
+                ? 'expired'
+                : subscription.status,
+          })),
+          currentPlan:
+            subscriptions.find(
+              (subscription) =>
+                subscription.status === 'active' &&
+                subscription.startsAt <= new Date() &&
+                subscription.endsAt > new Date(),
+            ) ?? null,
           summary: { orders: count, paidRevenuePaise: paid._sum.amountPaise ?? 0 },
         };
       },
@@ -71,7 +216,10 @@ export function shopRouter(db?: PrismaClient) {
       const updated = await tx.shop.updateMany({
         where: {
           id: u.shopId,
-          OR: [{ status: 'active' }, { status: 'trial', trialEndsAt: { gt: now } }],
+          OR: [
+            { status: 'active', OR: [{ accessEndsAt: null }, { accessEndsAt: { gt: now } }] },
+            { status: 'trial', trialEndsAt: { gt: now } },
+          ],
         },
         data: { accepting: value.data.accepting },
       });
@@ -100,7 +248,10 @@ export function shopRouter(db?: PrismaClient) {
       const shop = await tx.shop.findFirst({
         where: {
           id: u.shopId,
-          OR: [{ status: 'active' }, { status: 'trial', trialEndsAt: { gt: now } }],
+          OR: [
+            { status: 'active', OR: [{ accessEndsAt: null }, { accessEndsAt: { gt: now } }] },
+            { status: 'trial', trialEndsAt: { gt: now } },
+          ],
         },
       });
       if (!shop) throw new HttpError(403, 'SHOP_INACTIVE', 'Shop access unavailable');

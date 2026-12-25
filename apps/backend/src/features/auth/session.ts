@@ -3,6 +3,7 @@ import type { PrismaClient } from '@prisma/client';
 import type { Request, Response } from 'express';
 import { HttpError } from '../../middleware/errors.js';
 import type { Config } from '../../config/env.js';
+import { effectiveStatus } from '../admin/dashboard.js';
 const TTL_MS = 12 * 60 * 60 * 1000;
 const cookieName = 'rn_session';
 export const tokenHash = (token: string) => createHash('sha256').update(token).digest('hex');
@@ -71,9 +72,7 @@ export async function requireSession(db: PrismaClient | undefined, req: Request)
   const user = session.user;
   if (
     user.role === 'cafe_owner' &&
-    (!user.shop ||
-      ['suspended', 'expired'].includes(user.shop.status) ||
-      (user.shop.status === 'trial' && user.shop.trialEndsAt <= new Date()))
+    (!user.shop || !['active', 'trial'].includes(effectiveStatus(user.shop, new Date())))
   )
     throw new HttpError(403, 'SHOP_INACTIVE', 'Shop access unavailable');
   // Avoid one database write for every API call.

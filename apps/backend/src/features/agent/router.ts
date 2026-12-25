@@ -37,7 +37,15 @@ export function agentRouter(db?: PrismaClient) {
       where: {
         id: d.id,
         status: 'active',
-        shop: { OR: [{ status: 'active' }, { status: 'trial', trialEndsAt: { gt: new Date() } }] },
+        shop: {
+          OR: [
+            {
+              status: 'active',
+              OR: [{ accessEndsAt: null }, { accessEndsAt: { gt: new Date() } }],
+            },
+            { status: 'trial', trialEndsAt: { gt: new Date() } },
+          ],
+        },
       },
       data: { lastSeen: new Date(), ip: req.ip ?? '' },
     });

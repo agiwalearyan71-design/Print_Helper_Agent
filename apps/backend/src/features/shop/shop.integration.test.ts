@@ -97,6 +97,31 @@ describe.skipIf(!db)('shop tenant isolation', () => {
       await db!.activityLog.count({ where: { actorId: userId, action: 'shop_pause_orders' } }),
     ).toBe(1);
   });
+  it('keeps shop profile updates tied to the authenticated shop', async () => {
+    const profile = await fetch(base + '/shop/profile', { headers: { Cookie: cookie } });
+    expect(profile.status).toBe(200);
+    expect((await profile.json()).shopName).toBe(prefix + '-1');
+    expect(
+      (
+        await fetch(base + '/shop/profile', {
+          method: 'PATCH',
+          headers: { Cookie: cookie, Origin: origin, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ shopId: two, contactPhone: '0000000000' }),
+        })
+      ).status,
+    ).toBe(400);
+    const changed = await fetch(base + '/shop/profile', {
+      method: 'PATCH',
+      headers: { Cookie: cookie, Origin: origin, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        shopName: 'Updated ' + prefix,
+        contactEmail: prefix + '@example.test',
+      }),
+    });
+    expect(changed.status).toBe(200);
+    expect((await changed.json()).shopName).toBe('Updated ' + prefix);
+    expect((await db!.shop.findUniqueOrThrow({ where: { id: two } })).name).toBe(prefix + '-2');
+  });
   it('enrolls agent with one-time key and rejects revoked or browser credential heartbeats', async () => {
     const e = await post('/shop/devices', { name: 'Local test agent' });
     expect(e.status).toBe(201);

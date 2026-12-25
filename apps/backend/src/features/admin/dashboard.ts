@@ -1,7 +1,13 @@
 import type { PrismaClient, Shop } from '@prisma/client';
 const day = 86400000;
-export const effectiveStatus = (shop: Pick<Shop, 'status' | 'trialEndsAt'>, now: Date) =>
-  shop.status === 'trial' && shop.trialEndsAt <= now ? 'expired' : shop.status;
+export const effectiveStatus = (
+  shop: Pick<Shop, 'status' | 'trialEndsAt' | 'accessEndsAt'>,
+  now: Date,
+) =>
+  (shop.status === 'trial' && shop.trialEndsAt <= now) ||
+  (shop.status === 'active' && shop.accessEndsAt !== null && shop.accessEndsAt <= now)
+    ? 'expired'
+    : shop.status;
 export async function dashboard(db: PrismaClient) {
   const now = new Date(),
     since = new Date(now.getTime() - 30 * day);
@@ -126,7 +132,10 @@ export async function dashboard(db: PrismaClient) {
           id: s.id,
           shop: s.shop.name,
           plan: s.plan,
-          status: s.status,
+          status: s.status === 'active' && s.endsAt <= now ? 'expired' : s.status,
+          pricePaise: s.pricePaise,
+          features: s.features,
+          assignedAt: s.assignedAt.toISOString(),
           starts: s.startsAt.toISOString(),
           ends: s.endsAt.toISOString(),
         })),
