@@ -1,14 +1,10 @@
-import type { Prisma, PrismaClient } from '@prisma/client';
-import { confirmStorageDeletion, type StorageLifecycleTransaction } from './lifecycle.js';
+import type { PrismaClient } from '@prisma/client';
+import { confirmStorageDeletion } from './lifecycle.js';
 
 export type CleanupDatabase = Pick<PrismaClient, '$transaction' | 'printFile'>;
+
 type ObjectStorage = {
   deleteObject(key: string): Promise<void>;
-};
-
-type CleanupFile = {
-  id: string;
-  objectKey: string;
 };
 
 export type CleanupResult = {
@@ -40,7 +36,7 @@ export async function cleanExpiredStorageFiles(
     throw new Error('Cleanup batch size must be between 1 and 100.');
   }
 
-  const files = (await db.printFile.findMany({
+  const files = await db.printFile.findMany({
     where: {
       status: 'uploaded',
       deleteAfter: { not: null, lte: now },
@@ -48,7 +44,7 @@ export async function cleanExpiredStorageFiles(
     orderBy: { deleteAfter: 'asc' },
     take: batchSize,
     select: { id: true, objectKey: true },
-  })) as CleanupFile[];
+  });
 
   let cleaned = 0;
   let failed = 0;
@@ -56,11 +52,8 @@ export async function cleanExpiredStorageFiles(
   for (const file of files) {
     try {
       await storage.deleteObject(file.objectKey);
-      await db.$transaction(async (tx: Prisma.TransactionClient) => {
-        await confirmStorageDeletion(
-          tx as StorageLifecycleTransaction,
-          file.id,
-        );
+      await db.$transaction(async (tx) => {
+        await confirmStorageDeletion(tx, file.id);
       });
       cleaned++;
     } catch {
