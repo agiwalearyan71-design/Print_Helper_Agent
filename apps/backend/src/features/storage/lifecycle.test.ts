@@ -57,7 +57,9 @@ describe('storage quota lifecycle', () => {
       where: { id: 'file-2', status: 'pending' },
       data: { status: 'failed' },
     });
-    expect(executeRaw.mock.calls[0]![0].join(' ')).toContain('"reservedBytes" = "reservedBytes" -');
+    expect(executeRaw.mock.calls[0]![0].join(' ')).toContain(
+      '"reservedBytes" = "reservedBytes" -',
+    );
   });
 
   it('releases stored bytes only when deletion is confirmed', async () => {
