@@ -59,8 +59,11 @@ export default function App() {
   return (
     <main className="min-h-screen grid place-items-center p-4">
       <section className="panel max-w-md w-full p-8">
-        <div className="font-bold text-navy">RN Automation</div>
-        <h1 className="mt-3 text-2xl font-semibold">
+        <div className="flex items-center gap-2 font-heading font-extrabold text-forest">
+          <span className="grid size-9 place-items-center rounded-control bg-mint">RN</span>RN
+          Automation
+        </div>
+        <h1 className="mt-4 text-2xl font-extrabold">
           {state.kind === 'loading'
             ? 'Checking access'
             : state.kind === 'denied'

@@ -39,3 +39,51 @@ test('missing session is denied', async ({ page }) => {
   await page.goto('http://127.0.0.1:4174');
   await expect(page.getByRole('heading', { name: 'Access restricted' })).toBeVisible();
 });
+
+test('Emerald tokens, local fonts and sidebar collapse work on desktop', async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await page.goto('http://127.0.0.1:4173');
+  await expect(page.getByRole('heading', { name: 'Shops & trials' })).toBeVisible();
+  const shell = page.locator('[data-sidebar]');
+  await expect(shell).toHaveAttribute('data-sidebar', 'expanded');
+  await expect(page.locator('aside')).toHaveCSS('background-color', 'rgb(16, 60, 53)');
+  await expect(page.locator('h1')).toHaveCSS('font-family', /Manrope Variable/);
+  await expect(page.locator('body')).toHaveCSS('font-family', /Inter Variable/);
+  await page.evaluate(() => document.fonts.ready);
+  expect(await page.evaluate(() => document.fonts.check('800 28px "Manrope Variable"'))).toBe(true);
+  expect(await page.evaluate(() => document.fonts.check('500 14px "Inter Variable"'))).toBe(true);
+  await page.getByRole('button', { name: 'Collapse sidebar' }).click();
+  await expect(shell).toHaveAttribute('data-sidebar', 'collapsed');
+  await expect(page.getByRole('button', { name: 'Expand sidebar' })).toHaveAttribute(
+    'aria-expanded',
+    'false',
+  );
+  await page.getByRole('navigation').getByRole('button', { name: 'Print devices' }).click();
+  await expect(page.getByRole('heading', { name: 'Print devices', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Expand sidebar' }).click();
+  await expect(shell).toHaveAttribute('data-sidebar', 'expanded');
+});
+
+test('mobile admin stays inside viewport and actions remain disabled', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('http://127.0.0.1:4173');
+  await expect(page.getByRole('heading', { name: 'Shops & trials' })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
+    true,
+  );
+  await expect(page.getByRole('button', { name: 'Create shop' })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Logout', exact: true })).toBeDisabled();
+  for (const name of [
+    'Active sessions',
+    'Print devices',
+    'Storage & health',
+    'Subscriptions',
+    'Activity logs',
+  ]) {
+    await page.getByRole('navigation').getByRole('button', { name, exact: true }).click();
+    await expect(page.getByRole('heading', { name, exact: true })).toBeVisible();
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+    ).toBe(true);
+  }
+});

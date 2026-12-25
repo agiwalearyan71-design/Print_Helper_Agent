@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { ChevronLeft, ChevronRight, type LucideIcon } from 'lucide-react';
 export function DataTable({
   columns,
   rows,
@@ -9,13 +10,13 @@ export function DataTable({
   empty?: string;
 }) {
   return (
-    <div className="overflow-x-auto">
+    <div className="min-w-0 overflow-x-auto" role="region" aria-label="Data table" tabIndex={0}>
       <table className="w-full text-left">
-        <thead className="bg-slate-50">
+        <thead className="border-y border-line bg-subtle">
           <tr>
             {columns.map((c) => (
               <th
-                className="px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide whitespace-nowrap"
+                className="whitespace-nowrap px-3 py-3 text-[13px] font-semibold text-muted"
                 key={c}
                 scope="col"
               >
@@ -27,7 +28,7 @@ export function DataTable({
         <tbody>
           {rows.length ? (
             rows.map((r) => (
-              <tr key={r.key}>
+              <tr key={r.key} className="last:[&>td]:border-b-0 hover:bg-subtle">
                 {r.cells.map((c, i) => (
                   <td key={i} className="table-cell">
                     {c}
@@ -37,7 +38,7 @@ export function DataTable({
             ))
           ) : (
             <tr>
-              <td className="p-8 text-center muted" colSpan={columns.length}>
+              <td className="muted p-8 text-center" colSpan={columns.length}>
                 {empty}
               </td>
             </tr>
@@ -47,27 +48,60 @@ export function DataTable({
     </div>
   );
 }
+const tones = {
+  success: 'bg-success-soft text-success',
+  info: 'bg-info-soft text-info',
+  warning: 'bg-warning-soft text-warning',
+  danger: 'bg-danger-soft text-danger',
+  neutral: 'bg-subtle text-muted',
+} as const;
+export type StatusTone = keyof typeof tones;
+export function getStatusTone(value: string): StatusTone {
+  const normalized = value.trim().toLowerCase();
+  if (['active', 'open', 'completed', 'paid', 'online', 'ready'].includes(normalized))
+    return 'success';
+  if (['processing', 'printing', 'in progress'].includes(normalized)) return 'info';
+  if (['trial', 'pending', 'queued', 'paused', 'waiting'].includes(normalized)) return 'warning';
+  if (
+    ['suspended', 'expired', 'revoked', 'failed', 'rejected', 'offline', 'unpaid'].includes(
+      normalized,
+    )
+  )
+    return 'danger';
+  return 'neutral';
+}
 export function Status({ value }: { value: string }) {
-  const color = ['active', 'open'].includes(value)
-    ? 'bg-emerald-100 text-emerald-800'
-    : ['trial', 'pending'].includes(value)
-      ? 'bg-amber-100 text-amber-800'
-      : ['suspended', 'expired', 'revoked', 'paused'].includes(value)
-        ? 'bg-red-100 text-red-800'
-        : 'bg-slate-100 text-slate-700';
+  const tone = getStatusTone(value);
   return (
     <span
-      className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold capitalize ${color}`}
+      data-tone={tone}
+      className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-md px-2 py-1 text-xs font-semibold capitalize ${tones[tone]}`}
     >
+      <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-current" />
       {value}
     </span>
   );
 }
-export function Metric({ label, value }: { label: string; value: string | number }) {
+export function Metric({
+  label,
+  value,
+  icon: Icon,
+  compact = false,
+}: {
+  label: string;
+  value: string | number;
+  icon?: LucideIcon;
+  compact?: boolean;
+}) {
   return (
-    <div className="panel p-4">
-      <div className="muted">{label}</div>
-      <div className="mt-2 font-semibold text-2xl tabular-nums">{value}</div>
+    <div className={`min-w-0 p-3.5 ${compact ? 'bg-surface' : 'panel'}`}>
+      <div className="flex items-center gap-1.5 text-xs font-medium text-muted">
+        {Icon && (
+          <Icon aria-hidden="true" className="size-4 shrink-0 text-primary" strokeWidth={1.8} />
+        )}
+        <span>{label}</span>
+      </div>
+      <div className="metric-value mt-2">{value}</div>
     </div>
   );
 }
@@ -77,7 +111,7 @@ export function LockedAction({ children }: { children: ReactNode }) {
       type="button"
       disabled
       title="Requires authenticated backend integration"
-      className="button text-xs"
+      className="button !min-h-8 !px-2 !py-1.5 !text-xs"
     >
       {children}
     </button>
@@ -95,20 +129,28 @@ export function Pagination({
   onChange: (page: number) => void;
 }) {
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 p-4 border-t border-slate-100">
-      <span className="muted">
+    <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line p-3.5">
+      <span className="text-xs text-muted">
         {total} records · Page {page} of {totalPages}
       </span>
       <div className="flex gap-2">
-        <button className="button" disabled={page === 1} onClick={() => onChange(page - 1)}>
+        <button
+          type="button"
+          className="button"
+          disabled={page === 1}
+          onClick={() => onChange(page - 1)}
+        >
+          <ChevronLeft aria-hidden="true" className="size-4" />
           Previous
         </button>
         <button
+          type="button"
           className="button"
           disabled={page === totalPages}
           onClick={() => onChange(page + 1)}
         >
           Next
+          <ChevronRight aria-hidden="true" className="size-4" />
         </button>
       </div>
     </div>
