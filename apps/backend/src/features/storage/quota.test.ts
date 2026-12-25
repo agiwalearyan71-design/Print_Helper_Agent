@@ -22,7 +22,7 @@ describe('database storage reservations', () => {
       projectedBytes: 350,
     });
     expect(queryRaw).toHaveBeenCalledOnce();
-    expect(queryRaw.mock.calls[0]![0].strings.join(' ')).toContain('FOR UPDATE');
+    expect(queryRaw.mock.calls[0]![0].join(' ')).toContain('FOR UPDATE');
     expect(executeRaw).toHaveBeenCalledOnce();
     expect(executeRaw.mock.calls[0]![0].strings.join(' ')).toContain('<= ');
   });
