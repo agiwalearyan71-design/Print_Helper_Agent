@@ -4,6 +4,7 @@ import helmet from 'helmet';
 import type { Config } from './config/env.js';
 import { HttpError, errors, notFound } from './middleware/errors.js';
 import { authRouter } from './features/auth/router.js';
+import { publicShopRouter } from './features/customer/router.js';
 import { shopRouter } from './features/shop/router.js';
 import { adminRouter } from './features/admin/router.js';
 import { healthRouter } from './routes/health.js';
@@ -38,6 +39,7 @@ export function createApp(config: Config, db?: PrismaClient) {
   app.use('/api/v1/auth', authRouter(config, db));
   app.use('/api/v1/admin', adminRouter(db));
   app.use('/api/v1/shop', shopRouter(db));
+  app.use('/api/v1/public', publicShopRouter(db));
   app.use(notFound);
   app.use(errors);
   return app;

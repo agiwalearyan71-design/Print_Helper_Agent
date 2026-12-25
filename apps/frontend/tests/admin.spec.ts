@@ -154,3 +154,31 @@ test('shop workspace displays own shop data and accepting control', async ({ pag
     .click();
   await expect(page.getByRole('heading', { name: 'Recent orders' })).toBeVisible();
 });
+
+test('customer portal counts local PDF and never submits order', async ({ page }) => {
+  const { PDFDocument } = await import('pdf-lib');
+  const doc = await PDFDocument.create();
+  doc.addPage();
+  doc.addPage();
+  doc.addPage();
+  const buffer = Buffer.from(await doc.save());
+  await page.route('**/api/v1/public/shops/**', (r) =>
+    r.fulfill({
+      status: 200,
+      json: { name: 'Demo Shop', code: 'CAFE-0000000000000001', accepting: true },
+    }),
+  );
+  await page.goto('http://127.0.0.1:4174/print?shop=CAFE-0000000000000001');
+  await expect(page.getByRole('heading', { name: 'Demo Shop' })).toBeVisible();
+  await page
+    .locator('input[type=file]')
+    .setInputFiles({ name: 'test.pdf', mimeType: 'application/pdf', buffer });
+  await expect(page.getByText('test.pdf · 3 pages')).toBeVisible();
+  await page.getByLabel('Sides').selectOption('double');
+  await page.getByLabel('Copies').fill('2');
+  await expect(page.getByText('Paper sheets')).toBeVisible();
+  await expect(page.getByText('4', { exact: true })).toBeVisible();
+  await expect(
+    page.getByRole('button', { name: 'Submit print order (not available)' }),
+  ).toBeDisabled();
+});

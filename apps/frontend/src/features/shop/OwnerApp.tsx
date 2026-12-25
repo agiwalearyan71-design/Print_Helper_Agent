@@ -117,6 +117,20 @@ export function OwnerApp() {
             <Metric label="Registered printers" value={d.devices.length} />
           </div>
           <section className="panel p-4">
+            <h2 className="section-heading">Customer print page</h2>
+            <p className="muted mt-1">
+              Customers can prepare a local PDF preview. Submission and payment are not enabled yet.
+            </p>
+            <a
+              className="button mt-3"
+              href={`/print?shop=${encodeURIComponent(d.shop.code)}`}
+              target="_blank"
+              rel="noreferrer"
+            >
+              Open customer page
+            </a>
+          </section>
+          <section className="panel p-4">
             <h2 className="section-heading">Shop availability</h2>
             <div className="flex gap-3 items-center mt-3">
               <Status value={d.shop.status} />

@@ -65,6 +65,10 @@ describe.skipIf(!db)('admin control integration', () => {
     shopId = (await r.json()).id;
     const s = await db!.shop.findUniqueOrThrow({ where: { id: shopId } });
     expect(s.status).toBe('trial');
+    const publicResponse = await fetch(base + '/public/shops/' + s.code);
+    expect(publicResponse.status).toBe(200);
+    expect(await publicResponse.json()).toEqual({ name: s.name, code: s.code, accepting: true });
+
     expect(s.trialEndsAt.getTime() - s.createdAt.getTime()).toBeGreaterThan(9 * 86400000);
     expect((await post('/admin/shops', data, adminCookie)).status).toBe(409);
     ownerCookie = await logIn(prefix + '-owner');
