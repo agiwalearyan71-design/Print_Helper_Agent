@@ -41,3 +41,9 @@ export const setAccepting = (accepting: boolean) =>
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ accepting }),
   });
+export const registerDevice = (name: string) =>
+  request<{ id: string; name: string; key: string }>('/api/v1/shop/devices', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name }),
+  });
