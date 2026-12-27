@@ -13,8 +13,8 @@
     "test": "npm run test --workspaces",
     "typecheck": "npm run typecheck --workspaces",
     "test:e2e": "npm run test:e2e -w @rn/frontend",
-    "format": "prettier --write apps docs scripts README.md amplify.yml .github/workflows package.json",
-    "format:check": "prettier --check apps docs scripts README.md amplify.yml .github/workflows package.json",
+    "format": "prettier --write apps docs scripts README.md deployment functions .github/workflows package.json",
+    "format:check": "prettier --check apps docs scripts README.md deployment functions .github/workflows package.json",
     "dev:api": "npm run dev -w @rn/backend",
     "start:api": "npm run start -w @rn/backend",
     "db:generate": "npm run db:generate -w @rn/backend",
@@ -24,7 +24,9 @@
     "admin:bootstrap": "npm run admin:bootstrap -w @rn/backend",
     "dev:agent": "npm run dev -w @rn/print-agent",
     "start:agent": "npm run start -w @rn/print-agent",
-    "verify:config": "node scripts/verify-config.mjs"
+    "verify:config": "node scripts/verify-config.mjs",
+    "build:pages": "npm run build -w @rn/frontend",
+    "test:pages": "node --test deployment/pages-proxy.test.mjs"
   },
   "engines": {
     "node": "^22.12.0 || ^24.0.0 || >=26.0.0"

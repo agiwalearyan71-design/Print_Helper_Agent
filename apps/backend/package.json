@@ -17,6 +17,8 @@
     "email:test": "node --env-file-if-exists=.env --import tsx src/scripts/send-test-email.ts"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "3.1197.0",
+    "@aws-sdk/s3-request-presigner": "3.1197.0",
     "@prisma/client": "6.19.3",
     "express": "5.3.0",
     "helmet": "8.1.0",

@@ -35,6 +35,7 @@ jobs:
       - run: npm run db:validate
       - run: npm run db:deploy
       - run: npm run verify:config
+      - run: npm run test:pages
       - run: npm run format:check
       - run: npm run typecheck
       - run: npm test

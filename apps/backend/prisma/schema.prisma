@@ -218,6 +218,13 @@ model PrintFile {
   @@index([status, deleteAfter])
 }
 
+model StorageQuota {
+  id            Int      @id @default(1)
+  reservedBytes BigInt   @default(0)
+  storedBytes   BigInt   @default(0)
+  updatedAt     DateTime @updatedAt
+}
+
 model Subscription {
   id          String             @id @default(uuid())
   shopId      String

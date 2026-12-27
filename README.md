@@ -10,7 +10,8 @@ Modular React + TypeScript + Vite frontend, Express + TypeScript API, PostgreSQL
 - `apps/print-agent/src/`: separate device connectivity console
 - `docs/`: implementation notes and API contract
 - `.github/workflows/verify.yml`: manual test workflow (no automatic deploy)
-- `amplify.yml`: static frontend build configuration
+- `functions/`: Cloudflare Pages same-origin JSON API proxy
+- `deployment/`: deployment helpers and local proxy tests
 
 ## Local setup
 
@@ -22,6 +23,6 @@ Run `npm run format:check`, `npm run typecheck`, `npm test`, `npm run build`, `n
 
 ## Deployment and production status
 
-[Release readiness and AWS Amplify](docs/release-readiness.md) · [OpenAPI contract](docs/openapi.json) · [Windows agent connectivity](docs/windows-agent.md).
+[Release readiness and Cloudflare Pages](docs/release-readiness.md) · [OpenAPI contract](docs/openapi.json) · [Windows agent connectivity](docs/windows-agent.md).
 
-This is a staged development foundation, not a production printing service. Customer upload, pricing, payments, object storage, cleanup, full printer job execution and installer are not implemented. No cloud service is provisioned by simply committing configuration. All merges, workflow runs with potential charges and deployments require owner approval. No direct commits to sandbox or main.
+This is a staged development foundation, not a production printing service. A private [R2 storage adapter and upload policy](docs/r2-storage.md) is available for later integration. Live customer uploads, pricing, payments, cleanup, full printer job execution and installer are not implemented. Cloudflare Pages and Render are proposed only; no cloud service is provisioned by committing configuration. All merges, workflow runs with potential charges and deployments require owner approval. No direct commits to sandbox or main.
