@@ -15,7 +15,11 @@
     "format": "prettier --write apps docs package.json",
     "format:check": "prettier --check apps docs package.json",
     "dev:api": "npm run dev -w @rn/backend",
-    "start:api": "npm run start -w @rn/backend"
+    "start:api": "npm run start -w @rn/backend",
+    "db:generate": "npm run db:generate -w @rn/backend",
+    "db:validate": "npm run db:validate -w @rn/backend",
+    "db:deploy": "npm run db:deploy -w @rn/backend",
+    "db:status": "npm run db:status -w @rn/backend"
   },
   "engines": {
     "node": "^22.12.0 || ^24.0.0 || >=26.0.0"

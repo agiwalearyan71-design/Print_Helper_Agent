@@ -1,6 +1,10 @@
 import { z } from 'zod';
 const schema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+  DATABASE_URL: z
+    .url()
+    .refine((value) => /^postgres(?:ql)?:/.test(value), 'PostgreSQL URL required')
+    .optional(),
   PORT: z.coerce.number().int().min(1).max(65535).default(3001),
   APP_ORIGIN: z
     .url()
