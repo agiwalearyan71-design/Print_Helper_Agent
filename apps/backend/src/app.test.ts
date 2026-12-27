@@ -45,7 +45,7 @@ describe('API foundation', () => {
       (
         await fetch(base + '/api/v1/health/live', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: { 'Content-Type': 'application/json', Origin: 'http://localhost:5173' },
           body: '{',
         })
       ).status,

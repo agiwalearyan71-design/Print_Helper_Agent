@@ -38,11 +38,13 @@ export function AdminDashboard({
   username,
   preview,
   onRefresh,
+  onLogout,
 }: {
   data: DashboardData;
   username: string;
   preview: boolean;
   onRefresh: () => void;
+  onLogout?: () => Promise<void>;
 }) {
   const [section, setSection] = useState<Section>('shops');
   const selected = sections.find((s) => s.id === section)!;
@@ -62,6 +64,7 @@ export function AdminDashboard({
       onSelect={setSection}
       username={username}
       onRefresh={onRefresh}
+      onLogout={onLogout}
     >
       <div
         role="status"
