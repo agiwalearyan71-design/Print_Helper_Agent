@@ -5,6 +5,9 @@ import type { DashboardData } from './types';
 export function Sessions({ data }: { data: DashboardData }) {
   return (
     <section className="panel">
+      <div className="px-4 py-3">
+        <h2 className="section-heading">Signed-in users</h2>
+      </div>
       <DataTable
         columns={['User', 'Role', 'Shop', 'Device', 'IP', 'Last seen', 'Action']}
         rows={data.sessions.map((s) => ({
@@ -26,6 +29,9 @@ export function Sessions({ data }: { data: DashboardData }) {
 export function Devices({ data }: { data: DashboardData }) {
   return (
     <section className="panel">
+      <div className="px-4 py-3">
+        <h2 className="section-heading">Registered devices</h2>
+      </div>
       <DataTable
         columns={['Shop', 'Device', 'Key prefix', 'Status', 'Last online', 'IP', 'Action']}
         rows={data.devices.map((d) => ({
@@ -63,7 +69,7 @@ export function Health({ data }: { data: DashboardData }) {
       </div>
       <section className="panel">
         <div className="flex items-center justify-between p-4 gap-2">
-          <h2 className="font-semibold">Shop-wise storage usage</h2>
+          <h2 className="section-heading">Shop-wise storage usage</h2>
           <LockedAction>Run PDF cleanup</LockedAction>
         </div>
         <DataTable

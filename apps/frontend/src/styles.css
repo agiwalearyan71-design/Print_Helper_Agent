@@ -3,32 +3,68 @@
 @tailwind utilities;
 @layer base {
   body {
-    @apply bg-slate-100 text-ink font-sans antialiased;
+    @apply bg-canvas text-ink font-sans antialiased;
+    font-size: 14px;
+  }
+  h1,
+  h2,
+  h3 {
+    @apply font-heading font-extrabold tracking-tight;
   }
   :focus-visible {
-    @apply outline outline-2 outline-offset-2 outline-blue-500;
+    @apply outline outline-2 outline-offset-2 outline-primary;
   }
   button:disabled {
-    @apply opacity-45 cursor-not-allowed;
+    @apply cursor-not-allowed;
   }
 }
 @layer components {
   .panel {
-    @apply bg-white border border-slate-200 rounded-xl shadow-sm;
+    @apply min-w-0 bg-surface border border-line rounded-panel shadow-panel;
   }
   .field {
-    @apply rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm w-full;
+    @apply min-w-0 min-h-11 rounded-control border border-field-line bg-surface px-3 py-2 text-sm w-full text-ink;
+  }
+  .field:disabled {
+    @apply bg-subtle text-muted;
   }
   .button {
-    @apply rounded-lg px-3 py-2 text-sm font-semibold border border-slate-300 bg-white hover:bg-slate-50 disabled:hover:bg-white;
+    @apply inline-flex min-h-10 items-center justify-center gap-2 rounded-control px-3 py-2 text-sm font-semibold border border-field-line bg-surface text-ink hover:bg-subtle;
+  }
+  .button:disabled {
+    @apply bg-subtle text-muted border-line;
   }
   .primary {
-    @apply rounded-lg px-4 py-2 text-sm font-semibold bg-navy text-white hover:bg-blue-900;
+    @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-control px-4 py-2 text-sm font-semibold bg-primary text-white hover:bg-primary-hover;
   }
   .muted {
-    @apply text-slate-500 text-sm;
+    @apply text-muted text-sm;
   }
   .table-cell {
-    @apply px-4 py-3 border-b border-slate-100 text-sm whitespace-nowrap;
+    @apply px-3 py-3 border-b border-line text-sm whitespace-nowrap;
+  }
+  .section-heading {
+    @apply font-heading text-lg font-extrabold tracking-tight;
+  }
+  .metric-value {
+    @apply font-heading font-extrabold tracking-tight tabular-nums;
+    font-size: clamp(1.25rem, 2vw, 1.75rem);
+    overflow-wrap: anywhere;
+  }
+  .sidebar-link:focus-visible {
+    @apply outline-mint;
+  }
+  .sidebar-link[aria-current='page'] {
+    @apply bg-sidebar-active text-white font-semibold;
+    box-shadow: inset 3px 0 0 var(--rn-mint);
+  }
+}
+@media (pointer: coarse) {
+  .button,
+  .sidebar-link {
+    min-height: 44px;
+  }
+  .field {
+    font-size: 16px;
   }
 }

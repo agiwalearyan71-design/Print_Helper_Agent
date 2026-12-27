@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Search } from 'lucide-react';
 import { DataTable, Status, LockedAction, Pagination } from '../../components/DataTable';
 import { formatBytes, filterShops, pageOf } from './model';
 import type { Shop, ShopStatus } from './types';
@@ -8,13 +9,13 @@ export function Shops({ shops }: { shops: Shop[] }) {
     [page, setPage] = useState(1);
   const result = pageOf(filterShops(shops, query, status), page);
   return (
-    <div className="space-y-5">
-      <section className="panel p-5">
-        <h2 className="font-semibold text-lg">Register new shop</h2>
+    <div className="space-y-4">
+      <section className="panel p-4">
+        <h2 className="section-heading">Register new shop</h2>
         <p className="muted mt-1">
           10-day free trial · Registration will be available after backend integration.
         </p>
-        <div className="mt-4 grid sm:grid-cols-[1fr_1fr_auto] gap-3 items-end">
+        <div className="mt-3 grid gap-3 items-end sm:grid-cols-2 xl:grid-cols-[1fr_1fr_auto]">
           <label className="text-sm">
             Shop name
             <input className="field mt-1" placeholder="Shop name" disabled />
@@ -27,11 +28,19 @@ export function Shops({ shops }: { shops: Shop[] }) {
         </div>
       </section>
       <section className="panel">
-        <div className="flex flex-wrap gap-3 p-4 items-center">
-          <label className="flex-1 min-w-[160px]">
+        <div className="flex items-center justify-between gap-2 px-4 py-3">
+          <h2 className="section-heading">Registered shops</h2>
+          <span className="text-xs text-muted">{result.total} shops</span>
+        </div>
+        <div className="flex flex-wrap gap-3 px-4 pb-3 items-center">
+          <label className="relative flex-1 min-w-[160px]">
+            <Search
+              aria-hidden="true"
+              className="pointer-events-none absolute left-3 top-3.5 size-4 text-muted"
+            />
             <span className="sr-only">Search shops</span>
             <input
-              className="field"
+              className="field pl-9"
               placeholder="Search shop, code or owner"
               value={query}
               onChange={(e) => {
