@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import type { PrismaClient } from '@prisma/client';
 import { z } from 'zod';
+import { newAgentKey, hashAgentKey } from '../agent/router.js';
 import { requireSession } from '../auth/session.js';
 import { HttpError } from '../../middleware/errors.js';
 export function shopRouter(db?: PrismaClient) {
@@ -85,6 +86,38 @@ export function shopRouter(db?: PrismaClient) {
       });
     });
     res.sendStatus(204);
+  });
+  router.post('/devices', async (req, res) => {
+    const u = await owner(req);
+    const value = z
+      .object({ name: z.string().trim().min(2).max(100) })
+      .strict()
+      .safeParse(req.body);
+    if (!value.success) throw new HttpError(400, 'INVALID_INPUT', 'Invalid device name');
+    const key = newAgentKey();
+    const device = await db!.$transaction(async (tx) => {
+      const now = new Date();
+      const shop = await tx.shop.findFirst({
+        where: {
+          id: u.shopId,
+          OR: [{ status: 'active' }, { status: 'trial', trialEndsAt: { gt: now } }],
+        },
+      });
+      if (!shop) throw new HttpError(403, 'SHOP_INACTIVE', 'Shop access unavailable');
+      const d = await tx.device.create({
+        data: {
+          shopId: u.shopId,
+          name: value.data.name,
+          keyHash: hashAgentKey(key),
+          keyPrefix: key.slice(0, 18),
+        },
+      });
+      await tx.activityLog.create({
+        data: { actorId: u.id, action: 'device_registered', details: d.id, ip: req.ip ?? '' },
+      });
+      return d;
+    });
+    res.status(201).json({ id: device.id, name: device.name, key });
   });
   return router;
 }

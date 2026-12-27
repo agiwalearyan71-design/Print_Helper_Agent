@@ -74,6 +74,7 @@ describe.skipIf(!db)('shop tenant isolation', () => {
     if (server) await new Promise<void>((r) => server!.close(() => r()));
     await db!.activityLog.deleteMany({ where: { actorId: userId } });
     await db!.user.deleteMany({ where: { id: userId } });
+    await db!.device.deleteMany({ where: { shopId: { in: [one, two] } } });
     await db!.printOrder.deleteMany({ where: { shopId: { in: [one, two] } } });
     await db!.shop.deleteMany({ where: { id: { in: [one, two] } } });
     await db!.$disconnect();
@@ -95,5 +96,35 @@ describe.skipIf(!db)('shop tenant isolation', () => {
     expect(
       await db!.activityLog.count({ where: { actorId: userId, action: 'shop_pause_orders' } }),
     ).toBe(1);
+  });
+  it('enrolls agent with one-time key and rejects revoked or browser credential heartbeats', async () => {
+    const e = await post('/shop/devices', { name: 'Local test agent' });
+    expect(e.status).toBe(201);
+    const device = await e.json();
+    const d = await db!.device.findUniqueOrThrow({ where: { id: device.id } });
+    expect(d.shopId).toBe(one);
+    expect(d.keyHash).not.toBe(device.key);
+    const call = () =>
+      fetch(base + '/agent/heartbeat', {
+        method: 'POST',
+        headers: { Authorization: 'Bearer ' + device.key },
+      });
+    expect((await fetch(base + '/agent/heartbeat', { method: 'POST' })).status).toBe(401);
+    expect(
+      (
+        await fetch(base + '/agent/heartbeat', {
+          method: 'POST',
+          headers: { Authorization: 'Bearer ' + device.key, Origin: origin },
+        })
+      ).status,
+    ).toBe(403);
+    const r = await call();
+    expect(r.status).toBe(200);
+    expect((await r.json()).status).toBe('online');
+    expect(
+      (await db!.device.findUniqueOrThrow({ where: { id: device.id } })).lastSeen,
+    ).not.toBeNull();
+    await db!.device.update({ where: { id: device.id }, data: { status: 'revoked' } });
+    expect((await call()).status).toBe(403);
   });
 });

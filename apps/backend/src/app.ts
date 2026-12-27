@@ -4,6 +4,7 @@ import helmet from 'helmet';
 import type { Config } from './config/env.js';
 import { HttpError, errors, notFound } from './middleware/errors.js';
 import { authRouter } from './features/auth/router.js';
+import { agentRouter } from './features/agent/router.js';
 import { publicShopRouter } from './features/customer/router.js';
 import { shopRouter } from './features/shop/router.js';
 import { adminRouter } from './features/admin/router.js';
@@ -13,6 +14,7 @@ export function createApp(config: Config, db?: PrismaClient) {
   const app = express();
   app.disable('x-powered-by');
   app.use(helmet());
+  app.use('/api/v1/agent', agentRouter(db));
   app.use('/api/v1', (req, res, next) => {
     res.set('Cache-Control', 'no-store');
     const origin = req.get('Origin');

@@ -4,6 +4,7 @@ import { DashboardShell } from '../../components/DashboardShell';
 import { DataTable, Metric, Status } from '../../components/DataTable';
 import { formatDate, formatMoney } from '../admin/model';
 import { ApiError, signOut } from '../../services/adminApi';
+import { DeviceEnrollment } from './DeviceEnrollment';
 import { LoginForm } from '../auth/LoginForm';
 import { ownerDashboard, ownerSession, setAccepting, type OwnerData } from './service';
 type Section = 'overview' | 'orders' | 'printers' | 'subscriptions';
@@ -184,19 +185,31 @@ export function OwnerApp() {
         </section>
       )}
       {section === 'printers' && (
-        <section className="panel">
-          <h2 className="section-heading p-4">Registered printing agents</h2>
-          <p className="muted px-4 pb-3">
-            Hardware installation and print routing are not connected yet.
-          </p>
-          <DataTable
-            columns={['Name', 'Access', 'Last seen']}
-            rows={d.devices.map((p) => ({
-              key: p.id,
-              cells: [p.name, <Status value={p.status} />, formatDate(p.lastSeen)],
-            }))}
-          />
-        </section>
+        <div className="space-y-4">
+          <DeviceEnrollment onRefresh={reload} />
+          <section className="panel">
+            <h2 className="section-heading p-4">Registered printing agents</h2>
+            <p className="muted px-4 pb-3">
+              Hardware installation and print routing are not connected yet.
+            </p>
+            <DataTable
+              columns={['Name', 'Access', 'Connection', 'Last seen']}
+              rows={d.devices.map((p) => ({
+                key: p.id,
+                cells: [
+                  p.name,
+                  <Status value={p.status} />,
+                  p.status === 'active' &&
+                  p.lastSeen &&
+                  Date.now() - new Date(p.lastSeen).getTime() < 90_000
+                    ? 'Online'
+                    : 'Offline',
+                  formatDate(p.lastSeen),
+                ],
+              }))}
+            />
+          </section>
+        </div>
       )}
       {section === 'subscriptions' && (
         <section className="panel">

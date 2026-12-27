@@ -182,3 +182,44 @@ test('customer portal counts local PDF and never submits order', async ({ page }
     page.getByRole('button', { name: 'Submit print order (not available)' }),
   ).toBeDisabled();
 });
+
+test('shop owner can enroll an agent and see a one-time key', async ({ page }) => {
+  await page.route('**/api/v1/auth/session', (r) =>
+    r.fulfill({ status: 200, json: { username: 'demo_shop', role: 'cafe_owner' } }),
+  );
+  await page.route('**/api/v1/shop/dashboard', (r) =>
+    r.fulfill({
+      status: 200,
+      json: {
+        shop: {
+          name: 'Demo Shop',
+          code: 'CAFE-DEMO',
+          status: 'active',
+          trialEndsAt: '2027-01-01T00:00:00Z',
+          accepting: true,
+        },
+        orders: [],
+        devices: [],
+        subscriptions: [],
+        summary: { orders: 0, paidRevenuePaise: 0 },
+      },
+    }),
+  );
+  await page.route('**/api/v1/shop/devices', (r) => {
+    expect(r.request().postDataJSON()).toEqual({ name: 'Test Printer PC' });
+    return r.fulfill({
+      status: 201,
+      json: { id: 'demo', name: 'Test Printer PC', key: 'rn_agent_' + '0'.repeat(64) },
+    });
+  });
+  await page.goto('http://127.0.0.1:4174/shop');
+  await page
+    .getByRole('navigation', { name: 'Shop navigation' })
+    .getByRole('button', { name: 'Printers' })
+    .click();
+  await page.getByRole('textbox', { name: 'Device name' }).fill('Test Printer PC');
+  await page.getByRole('button', { name: 'Register device' }).click();
+  await expect(page.getByLabel('Agent key')).toHaveValue('rn_agent_' + '0'.repeat(64));
+  await page.getByRole('button', { name: 'Done — refresh devices' }).click();
+  await expect(page.getByLabel('Agent key')).toHaveCount(0);
+});
