@@ -115,3 +115,42 @@ test('authenticated admin can submit shop registration, then reload data', async
   await expect(page.getByRole('heading', { name: 'Shops & trials' })).toBeVisible();
   await expect(page.getByLabel('Initial owner password')).toHaveValue('');
 });
+
+test('shop workspace displays own shop data and accepting control', async ({ page }) => {
+  await page.route('**/api/v1/auth/session', (r) =>
+    r.fulfill({ status: 200, json: { username: 'demo_shop', role: 'cafe_owner' } }),
+  );
+  let accepting = true;
+  await page.route('**/api/v1/shop/dashboard', (r) =>
+    r.fulfill({
+      status: 200,
+      json: {
+        shop: {
+          name: 'Demo Shop',
+          code: 'CAFE-DEMO',
+          status: 'active',
+          trialEndsAt: '2027-01-01T00:00:00Z',
+          accepting,
+        },
+        orders: [],
+        devices: [],
+        subscriptions: [],
+        summary: { orders: 0, paidRevenuePaise: 0 },
+      },
+    }),
+  );
+  await page.route('**/api/v1/shop/accepting', (r) => {
+    expect(r.request().postDataJSON()).toEqual({ accepting: false });
+    accepting = false;
+    return r.fulfill({ status: 204 });
+  });
+  await page.goto('http://127.0.0.1:4174/shop');
+  await expect(page.getByRole('heading', { name: 'Demo Shop' })).toBeVisible();
+  await page.getByRole('button', { name: 'Pause orders' }).click();
+  await expect(page.getByRole('button', { name: 'Resume orders' })).toBeVisible();
+  await page
+    .getByRole('navigation', { name: 'Shop navigation' })
+    .getByRole('button', { name: 'Orders' })
+    .click();
+  await expect(page.getByRole('heading', { name: 'Recent orders' })).toBeVisible();
+});
