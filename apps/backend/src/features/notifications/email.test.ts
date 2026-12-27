@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Config } from '../../config/env.js';
-import { renderEmail, sendEmail, type EmailEvent } from './email.js';
+import { EmailProviderError, renderEmail, renderLoginOtpEmail, sendEmail, type EmailEvent } from './email.js';
 import { enqueueEmail, processEmailOutbox } from './outbox.js';
 
 const config: Config = {
@@ -43,6 +43,15 @@ describe('email notifications', () => {
     const payload = JSON.parse(fetchMock.mock.calls[0]![1]!.body as string) as Record<string, unknown>;
     expect(payload.html).toContain('Your shop is verified');
     expect(payload.text).toContain('Your shop is verified');
+  });
+
+  it('renders the login code in both email alternatives and reports quota rejection', async () => {
+    const rendered = renderLoginOtpEmail('042891');
+    expect(rendered.text).toContain('042891');
+    expect(rendered.html).toContain('042891');
+    const fetchMock = vi.fn().mockResolvedValue(new Response('quota exceeded', { status: 429 }));
+    vi.stubGlobal('fetch', fetchMock);
+    await expect(sendEmail(config, 'owner@example.test', rendered)).rejects.toMatchObject<Partial<EmailProviderError>>({ status: 429 });
   });
 
   it('creates idempotent outbox rows using a unique dedupe key', async () => {
