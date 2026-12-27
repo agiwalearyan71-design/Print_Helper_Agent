@@ -37,6 +37,12 @@ export function getDashboard(signal?: AbortSignal) {
   return read<DashboardData>('/api/v1/admin/dashboard', signal);
 }
 
+export type LoginChallenge = {
+  challengeId: string;
+  expiresInSeconds: number;
+  resendAfterSeconds: number;
+};
+
 export async function signIn(username: string, password: string) {
   const response = await fetch(base + '/api/v1/auth/login', {
     method: 'POST',
@@ -53,7 +59,36 @@ export async function signIn(username: string, password: string) {
           ? 'Invalid username or password.'
           : 'Unable to sign in.',
     );
+  return response.json() as Promise<{ username: string; role: string } | LoginChallenge>;
+}
+export async function verifySignIn(challengeId: string, code: string) {
+  const response = await fetch(base + '/api/v1/auth/login/verify', {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify({ challengeId, code }),
+  });
+  if (!response.ok)
+    throw new ApiError(
+      response.status,
+      response.status === 401 ? 'That code is invalid or expired.' : 'Unable to verify sign-in code.',
+    );
   return response.json() as Promise<{ username: string; role: string }>;
+}
+export async function resendSignInCode(challengeId: string) {
+  const response = await fetch(base + '/api/v1/auth/login/resend', {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify({ challengeId }),
+  });
+  if (!response.ok)
+    throw new ApiError(
+      response.status,
+      response.status === 429
+        ? 'Please wait before requesting another code.'
+        : 'Unable to resend sign-in code.',
+    );
 }
 export async function signOut() {
   const response = await fetch(base + '/api/v1/auth/logout', {

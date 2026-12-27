@@ -55,7 +55,7 @@ export function OwnerApp() {
             {state.kind === 'loading' ? 'Checking access' : 'Shop sign-in'}
           </h1>
           <p className="muted mt-2">{state.kind === 'loading' ? 'Loading…' : state.message}</p>
-          {state.kind === 'error' && state.status === 401 && <LoginForm onSuccess={reload} />}
+          {state.kind === 'error' && state.status === 401 && <LoginForm onSuccess={reload} emailCode />}
           {state.kind === 'error' && (
             <div className="flex gap-2 mt-4">
               <button onClick={reload} className="button">
