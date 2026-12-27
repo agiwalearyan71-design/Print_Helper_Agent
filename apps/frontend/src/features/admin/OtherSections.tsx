@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { DataTable, Metric, Status, LockedAction, Pagination } from '../../components/DataTable';
+import { MutationAction } from './MutationAction';
 import { formatBytes, formatDate, pageOf } from './model';
 import type { DashboardData } from './types';
-export function Sessions({ data }: { data: DashboardData }) {
+export function Sessions({ data, onRefresh }: { data: DashboardData; onRefresh?: () => void }) {
   return (
     <section className="panel">
       <div className="px-4 py-3">
@@ -19,14 +20,20 @@ export function Sessions({ data }: { data: DashboardData }) {
             s.device,
             s.ip,
             formatDate(s.lastSeen),
-            <LockedAction>Revoke</LockedAction>,
+            <MutationAction
+              path={`/sessions/${s.id}/revoke`}
+              onRefresh={onRefresh}
+              confirmText="Revoke this session?"
+            >
+              Revoke
+            </MutationAction>,
           ],
         }))}
       />
     </section>
   );
 }
-export function Devices({ data }: { data: DashboardData }) {
+export function Devices({ data, onRefresh }: { data: DashboardData; onRefresh?: () => void }) {
   return (
     <section className="panel">
       <div className="px-4 py-3">
@@ -43,7 +50,14 @@ export function Devices({ data }: { data: DashboardData }) {
             <Status value={d.status} />,
             formatDate(d.lastSeen),
             d.ip,
-            <LockedAction>{d.status === 'active' ? 'Revoke' : 'Reactivate'}</LockedAction>,
+            <MutationAction
+              path={`/devices/${d.id}/action`}
+              body={{ action: d.status === 'active' ? 'revoke' : 'reactivate' }}
+              onRefresh={onRefresh}
+              confirmText={`Change device status for ${d.name}?`}
+            >
+              {d.status === 'active' ? 'Revoke' : 'Reactivate'}
+            </MutationAction>,
           ],
         }))}
       />

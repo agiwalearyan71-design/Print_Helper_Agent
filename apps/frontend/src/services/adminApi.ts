@@ -62,3 +62,22 @@ export async function signOut() {
   });
   if (!response.ok) throw new ApiError(response.status, 'Unable to sign out. Please retry.');
 }
+
+export async function adminMutation(path: string, data?: unknown) {
+  const response = await fetch(base + '/api/v1/admin' + path, {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: data === undefined ? undefined : JSON.stringify(data),
+  });
+  if (!response.ok) {
+    let message = 'Administrative change failed.';
+    try {
+      const value = await response.json();
+      if (typeof value?.error?.message === 'string') message = value.error.message;
+    } catch {
+      /* generic error */
+    }
+    throw new ApiError(response.status, message);
+  }
+}

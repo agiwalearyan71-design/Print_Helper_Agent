@@ -74,7 +74,7 @@ export function AdminDashboard({
         <span>
           {preview
             ? 'Development preview — fictional sample data only. Administrative changes are disabled.'
-            : 'Read-only view — administrative changes require backend integration.'}
+            : 'Live administrator data · Changes are recorded in the activity log.'}
         </span>
       </div>
       <div>
@@ -90,9 +90,13 @@ export function AdminDashboard({
           ))}
         </div>
       )}
-      {section === 'shops' && <Shops shops={data.shops} />}
-      {section === 'sessions' && <Sessions data={data} />}
-      {section === 'devices' && <Devices data={data} />}
+      {section === 'shops' && (
+        <Shops shops={data.shops} onRefresh={preview ? undefined : onRefresh} />
+      )}
+      {section === 'sessions' && (
+        <Sessions data={data} onRefresh={preview ? undefined : onRefresh} />
+      )}
+      {section === 'devices' && <Devices data={data} onRefresh={preview ? undefined : onRefresh} />}
       {section === 'health' && <Health data={data} />}
       {section === 'subscriptions' && <Subscriptions data={data} />}
       {section === 'logs' && <Logs data={data} />}

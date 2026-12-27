@@ -69,7 +69,7 @@ describe.skipIf(!db)('persisted authentication', () => {
     expect(saved.tokenHash).not.toBe(c.split('=')[1]);
     const me = await fetch(base + '/auth/session', { headers: { Cookie: c } });
     expect((await me.json()).role).toBe('super_admin');
-    expect((await fetch(base + '/admin/dashboard', { headers: { Cookie: c } })).status).toBe(503);
+    expect((await fetch(base + '/admin/dashboard', { headers: { Cookie: c } })).status).toBe(200);
     expect(
       (
         await fetch(base + '/auth/logout', {
