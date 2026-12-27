@@ -1,0 +1,163 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  super_admin
+  cafe_owner
+}
+
+enum ShopStatus {
+  trial
+  active
+  suspended
+  expired
+}
+
+enum DeviceStatus {
+  active
+  revoked
+}
+
+enum OrderStatus {
+  pending
+  queued
+  printing
+  completed
+  failed
+  cancelled
+}
+
+enum FileStatus {
+  uploaded
+  deleted
+  pending
+  failed
+}
+
+model Shop {
+  id            String         @id @default(uuid())
+  code          String         @unique
+  name          String
+  status        ShopStatus     @default(trial)
+  trialEndsAt   DateTime
+  accepting     Boolean        @default(true)
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+  users         User[]
+  devices       Device[]
+  orders        PrintOrder[]
+  subscriptions Subscription[]
+}
+
+model User {
+  id           String        @id @default(uuid())
+  username     String        @unique
+  passwordHash String
+  role         Role
+  shopId       String?
+  shop         Shop?         @relation(fields: [shopId], references: [id], onDelete: Restrict)
+  enabled      Boolean       @default(true)
+  createdAt    DateTime      @default(now())
+  sessions     Session[]
+  logs         ActivityLog[]
+
+  @@index([shopId])
+}
+
+model Session {
+  id        String    @id @default(uuid())
+  tokenHash String    @unique
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  device    String
+  ip        String
+  createdAt DateTime  @default(now())
+  lastSeen  DateTime  @default(now())
+  expiresAt DateTime
+  revokedAt DateTime?
+
+  @@index([userId, expiresAt])
+  @@index([expiresAt])
+}
+
+model Device {
+  id        String       @id @default(uuid())
+  shopId    String
+  shop      Shop         @relation(fields: [shopId], references: [id], onDelete: Restrict)
+  name      String
+  keyHash   String       @unique
+  keyPrefix String
+  status    DeviceStatus @default(active)
+  lastSeen  DateTime?
+  ip        String       @default("")
+  createdAt DateTime     @default(now())
+
+  @@index([shopId])
+}
+
+model PrintOrder {
+  id          String      @id @default(uuid())
+  shopId      String
+  shop        Shop        @relation(fields: [shopId], references: [id], onDelete: Restrict)
+  status      OrderStatus @default(pending)
+  amountPaise Int
+  paidAt      DateTime?
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+  files       PrintFile[]
+
+  @@index([shopId, createdAt])
+  @@index([createdAt])
+}
+
+model PrintFile {
+  id          String     @id @default(uuid())
+  orderId     String
+  order       PrintOrder @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  objectKey   String     @unique
+  bytes       Int
+  status      FileStatus @default(pending)
+  deleteAfter DateTime?
+  createdAt   DateTime   @default(now())
+
+  @@index([orderId])
+  @@index([status, deleteAfter])
+}
+
+model StorageQuota {
+  id            Int      @id @default(1)
+  reservedBytes BigInt   @default(0)
+  storedBytes   BigInt   @default(0)
+  updatedAt     DateTime @updatedAt
+}
+
+model Subscription {
+  id       String   @id @default(uuid())
+  shopId   String
+  shop     Shop     @relation(fields: [shopId], references: [id], onDelete: Restrict)
+  plan     String
+  status   String
+  startsAt DateTime
+  endsAt   DateTime
+
+  @@index([shopId, endsAt])
+}
+
+model ActivityLog {
+  id        String   @id @default(uuid())
+  actorId   String
+  actor     User     @relation(fields: [actorId], references: [id], onDelete: Restrict)
+  action    String
+  details   String
+  ip        String
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([actorId])
+}

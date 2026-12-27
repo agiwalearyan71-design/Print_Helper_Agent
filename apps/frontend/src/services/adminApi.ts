@@ -36,3 +36,48 @@ export async function getAdmin(signal?: AbortSignal): Promise<AuthenticatedAdmin
 export function getDashboard(signal?: AbortSignal) {
   return read<DashboardData>('/api/v1/admin/dashboard', signal);
 }
+
+export async function signIn(username: string, password: string) {
+  const response = await fetch(base + '/api/v1/auth/login', {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify({ username, password }),
+  });
+  if (!response.ok)
+    throw new ApiError(
+      response.status,
+      response.status === 429
+        ? 'Too many login attempts. Try again later.'
+        : response.status === 401
+          ? 'Invalid username or password.'
+          : 'Unable to sign in.',
+    );
+  return response.json() as Promise<{ username: string; role: string }>;
+}
+export async function signOut() {
+  const response = await fetch(base + '/api/v1/auth/logout', {
+    method: 'POST',
+    credentials: 'include',
+  });
+  if (!response.ok) throw new ApiError(response.status, 'Unable to sign out. Please retry.');
+}
+
+export async function adminMutation(path: string, data?: unknown) {
+  const response = await fetch(base + '/api/v1/admin' + path, {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: data === undefined ? undefined : JSON.stringify(data),
+  });
+  if (!response.ok) {
+    let message = 'Administrative change failed.';
+    try {
+      const value = await response.json();
+      if (typeof value?.error?.message === 'string') message = value.error.message;
+    } catch {
+      /* generic error */
+    }
+    throw new ApiError(response.status, message);
+  }
+}
