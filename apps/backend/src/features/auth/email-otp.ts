@@ -10,6 +10,10 @@ const RESEND_COOLDOWN_MS = 30_000;
 const MAX_ATTEMPTS = 5;
 const MAX_DAILY_SENDS = 10;
 const RATE_WINDOW_MS = 15 * 60_000;
+const RATE_LIMIT_CLEANUP_INTERVAL_MS = 60_000;
+const RATE_LIMIT_CLEANUP_BATCH_SIZE = 100;
+let lastRateLimitCleanupAt = 0;
+let rateLimitCleanupInFlight: Promise<void> | undefined;
 
 const keyedHash = (secret: string, value: string) => createHmac('sha256', secret).update(value).digest('hex');
 const codeVerifier = (secret: string, challenge: string, code: string) =>
@@ -22,11 +26,51 @@ const equalVerifier = (left: string, right: string) => {
 const newCode = () => randomInt(0, 1_000_000).toString().padStart(6, '0');
 const newChallengeToken = () => randomBytes(32).toString('base64url');
 
+/** Delete at most one indexed batch of expired buckets; no schema migration is needed. */
+export async function cleanupExpiredRateLimits(
+  db: PrismaClient,
+  now = new Date(),
+  batchSize = RATE_LIMIT_CLEANUP_BATCH_SIZE,
+) {
+  if (!Number.isInteger(batchSize) || batchSize < 1 || batchSize > 1000)
+    throw new RangeError('Rate-limit cleanup batch size must be between 1 and 1000.');
+  return db.$transaction(async (tx) => {
+    const expired = await tx.authRateLimit.findMany({
+      where: { windowExpiresAt: { lte: now } },
+      orderBy: { windowExpiresAt: 'asc' },
+      take: batchSize,
+      select: { keyHash: true },
+    });
+    if (!expired.length) return 0;
+    const deleted = await tx.authRateLimit.deleteMany({
+      where: {
+        keyHash: { in: expired.map(({ keyHash }) => keyHash) },
+        windowExpiresAt: { lte: now },
+      },
+    });
+    return deleted.count;
+  });
+}
+
+async function cleanupRateLimitsPeriodically(db: PrismaClient) {
+  const now = Date.now();
+  if (rateLimitCleanupInFlight) return rateLimitCleanupInFlight;
+  if (now - lastRateLimitCleanupAt < RATE_LIMIT_CLEANUP_INTERVAL_MS) return;
+  lastRateLimitCleanupAt = now;
+  rateLimitCleanupInFlight = cleanupExpiredRateLimits(db).then(() => undefined, () => undefined);
+  try {
+    await rateLimitCleanupInFlight;
+  } finally {
+    rateLimitCleanupInFlight = undefined;
+  }
+}
+
 function otpSecret(config: Config) {
   if (!config.SHOPKEEPER_EMAIL_DELIVERY_ENABLED)
     throw new HttpError(503, 'OTP_UNAVAILABLE', 'Email sign-in is unavailable until a verified sending domain is configured. Try again later.');
   if (!config.RESEND_API_KEY) throw new HttpError(503, 'OTP_UNAVAILABLE', 'Email sign-in is temporarily unavailable. Try again later.');
-  return config.RESEND_API_KEY;
+  if (!config.OTP_SECRET) throw new HttpError(503, 'OTP_UNAVAILABLE', 'Email sign-in is temporarily unavailable. Try again later.');
+  return config.OTP_SECRET;
 }
 
 async function consumeRateLimits(
@@ -52,6 +96,7 @@ async function consumeRateLimits(
     }
     return result;
   });
+  await cleanupRateLimitsPeriodically(db);
   if (counts.some((count, index) => count > checks[index]!.maximum))
     throw new HttpError(429, 'TOO_MANY_ATTEMPTS', 'Too many attempts. Try again later.');
 }
@@ -220,6 +265,14 @@ export async function loginRateLimits(db: PrismaClient, config: Config, identifi
   await consumeRateLimits(db, secret, [
     { key: `login-ip:${ip}`, maximum: 30, windowMs: RATE_WINDOW_MS },
     { key: `login-account:${identifier.toLowerCase()}`, maximum: 8, windowMs: RATE_WINDOW_MS },
+  ]);
+}
+
+export async function registrationRateLimits(db: PrismaClient, config: Config, username: string, ip: string) {
+  const secret = config.RESEND_API_KEY ?? 'print-helper-auth-rate-limit-v1';
+  await consumeRateLimits(db, secret, [
+    { key: `registration-ip:${ip}`, maximum: 30, windowMs: RATE_WINDOW_MS },
+    { key: `registration-account:${username.toLowerCase()}`, maximum: 8, windowMs: RATE_WINDOW_MS },
   ]);
 }
 

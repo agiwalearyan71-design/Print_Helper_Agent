@@ -31,6 +31,55 @@ enum OrderStatus {
   completed
   failed
   cancelled
+  expired
+}
+enum ReviewStatus {
+  pending
+  accepted
+  rejected
+}
+
+enum PaperSize {
+  A4
+  A3
+}
+
+enum ColourMode {
+  bw
+  colour
+}
+
+enum PaymentMethod {
+  cash
+  upi
+  online
+}
+
+enum PaymentAttemptStatus {
+  pending
+  submitted
+  verifying
+  verified
+  failed
+  expired
+  refunded
+}
+
+enum PrintJobStatus {
+  authorized
+  previewed
+  awaiting_shopkeeper_confirmation
+  completed
+  cancelled
+  expired
+  failed
+}
+
+enum PrintAuthorizationStatus {
+  issued
+  consumed
+  revoked
+  expired
 }
 
 enum FileStatus {
@@ -38,6 +87,23 @@ enum FileStatus {
   deleted
   pending
   failed
+}
+
+enum UploadSessionStatus {
+  issued
+  receiving
+  completed
+  failed
+  expired
+  cancelled
+}
+
+enum FileSecurityStatus {
+  pending
+  scanning
+  passed
+  failed
+  error
 }
 
 enum RegistrationStatus {
@@ -77,6 +143,22 @@ enum AuthAuditAction {
   login_otp_delivery_failed
 }
 
+enum SuperAdminMfaAuditAction {
+  mfa_enrollment_started
+  mfa_enrolled
+  mfa_verified
+  mfa_failed
+  mfa_replay_blocked
+  mfa_recovery_code_used
+  mfa_recovery_codes_regenerated
+  mfa_authenticator_replaced
+  mfa_disabled
+  mfa_disable_denied
+  mfa_challenge_created
+  mfa_challenge_expired
+  mfa_reauthenticated
+}
+
 model Shop {
   id              String           @id @default(uuid())
   code            String           @unique
@@ -93,6 +175,13 @@ model Shop {
   subscriptions   Subscription[]
   profile         ShopProfile?
   upgradeRequests UpgradeRequest[]
+  pricingRules    ShopPricingRule[]
+  paymentPolicy   ShopPaymentPolicy?
+  pricingSettings ShopPricingSettings?
+  paymentAttempts PaymentAttempt[]
+  priceSnapshots  OrderPriceSnapshot[]
+  printJobs       PrintJob[]
+  printAuthorizations PrintAuthorization[]
 }
 
 model User {
@@ -106,11 +195,24 @@ model User {
   enabled                 Boolean               @default(true)
   createdAt               DateTime              @default(now())
   sessions                Session[]
+  mfaEnrollment           SuperAdminMfaEnrollment?
+  mfaRecoveryCodes        SuperAdminRecoveryCode[]
+  mfaChallenges           SuperAdminMfaChallenge[]
+  mfaAuditEvents          SuperAdminMfaAuditEvent[]
   logs                    ActivityLog[]
   registrationsReviewed   RegistrationRequest[] @relation("RegistrationReviewer")
   upgradeRequestsReviewed UpgradeRequest[]      @relation("UpgradeReviewer")
   loginChallenges         LoginChallenge[]
+  reviewedOrders          PrintOrder[]        @relation("OrderReviewer")
+  cancelledOrders         PrintOrder[]        @relation("OrderCanceller")
+  cashPaymentsVerified   PaymentAttempt[]     @relation("CashPaymentVerifier")
+  paymentPoliciesUpdated ShopPaymentPolicy[]  @relation("PaymentPolicyUpdater")
+  pricingSettingsUpdated ShopPricingSettings[] @relation("PricingSettingsUpdater")
+  printJobsCreated       PrintJob[]           @relation("PrintJobCreator")
+  printJobsSettingsConfirmed PrintJob[]       @relation("PrintJobSettingsConfirmer")
+  printJobsFinished      PrintJob[]           @relation("PrintJobFinisher")
 
+  @@unique([id, shopId])
   @@index([shopId])
 }
 
@@ -169,6 +271,7 @@ model Session {
   lastSeen  DateTime  @default(now())
   expiresAt DateTime
   revokedAt DateTime?
+  mfaReauthenticatedAt DateTime?
 
   @@index([userId, expiresAt])
   @@index([expiresAt])
@@ -196,12 +299,216 @@ model PrintOrder {
   status      OrderStatus @default(pending)
   amountPaise Int
   paidAt      DateTime?
+  reviewStatus   ReviewStatus @default(pending)
+  reviewedAt     DateTime?
+  reviewedById   String?
+  reviewedBy     User?        @relation("OrderReviewer", fields: [reviewedById, shopId], references: [id, shopId], onDelete: Restrict)
+  reviewReason   String?
+  expiresAt      DateTime?
+  expiredAt      DateTime?
+  cancelledAt    DateTime?
+  cancelledById  String?
+  cancelledBy    User?        @relation("OrderCanceller", fields: [cancelledById, shopId], references: [id, shopId], onDelete: Restrict)
+  cancelReason   String?
   createdAt   DateTime    @default(now())
   updatedAt   DateTime    @updatedAt
   files       PrintFile[]
+  uploadSessions UploadSession[]
+  priceSnapshot  OrderPriceSnapshot?
+  paymentAttempts PaymentAttempt[]
+  printJobs PrintJob[]
+  printAuthorizations PrintAuthorization[]
 
   @@index([shopId, createdAt])
+  @@index([shopId, reviewStatus, createdAt])
+  @@index([status, expiresAt])
   @@index([createdAt])
+  @@unique([id, shopId])
+}
+
+model ShopPricingRule {
+  id                 String     @id @default(uuid())
+  shopId             String
+  shop               Shop       @relation(fields: [shopId], references: [id], onDelete: Restrict)
+  paperSize          PaperSize
+  colourMode         ColourMode
+  duplex             Boolean
+  version            Int
+  pricePerSheetPaise Int
+  effectiveAt        DateTime   @default(now())
+  retiredAt          DateTime?
+  createdAt          DateTime   @default(now())
+  snapshots          OrderPriceSnapshot[]
+
+  @@unique([shopId, paperSize, colourMode, duplex, version])
+  @@unique([id, shopId])
+  @@index([shopId, effectiveAt])
+}
+
+model OrderPriceSnapshot {
+  orderId        String      @id
+  shopId         String
+  order          PrintOrder  @relation(fields: [orderId, shopId], references: [id, shopId], onDelete: Restrict)
+  shop           Shop        @relation(fields: [shopId], references: [id], onDelete: Restrict)
+  ruleId         String
+  rule           ShopPricingRule @relation(fields: [ruleId, shopId], references: [id, shopId], onDelete: Restrict)
+  currency       String      @default("INR") @db.VarChar(3)
+  ruleVersion    Int
+  amountPaise    Int
+  options        Json
+  calculation    Json
+  createdAt      DateTime    @default(now())
+
+  @@unique([orderId, shopId])
+  @@index([shopId, createdAt])
+}
+
+model ShopPricingSettings {
+  shopId             String   @id
+  shop               Shop     @relation(fields: [shopId], references: [id], onDelete: Restrict)
+  minimumOrderPaise  Int      @default(0)
+  serviceChargePaise Int      @default(0)
+  updatedById        String?
+  updatedBy          User?    @relation("PricingSettingsUpdater", fields: [updatedById, shopId], references: [id, shopId], onDelete: Restrict)
+  updatedAt          DateTime @updatedAt
+}
+
+model ShopPaymentPolicy {
+  shopId                       String  @id
+  shop                         Shop    @relation(fields: [shopId], references: [id], onDelete: Restrict)
+  requireVerifiedBeforeDispatch Boolean @default(true)
+  cashEnabled                  Boolean @default(false)
+  upiEnabled                   Boolean @default(false)
+  onlineEnabled                Boolean @default(false)
+  upiVpa                       String?
+  upiPayeeName                 String?
+  onlineProvider               String?
+  onlineSetupStatus            String  @default("disconnected")
+  updatedById                  String?
+  updatedBy                    User?   @relation("PaymentPolicyUpdater", fields: [updatedById, shopId], references: [id, shopId], onDelete: Restrict)
+  updatedAt                    DateTime @updatedAt
+}
+
+model PaymentAttempt {
+  id                String              @id @default(uuid())
+  orderId           String
+  shopId            String
+  order             PrintOrder          @relation(fields: [orderId, shopId], references: [id, shopId], onDelete: Restrict)
+  shop              Shop                @relation(fields: [shopId], references: [id], onDelete: Restrict)
+  method            PaymentMethod
+  status            PaymentAttemptStatus @default(pending)
+  amountPaise       Int
+  currency          String              @default("INR") @db.VarChar(3)
+  idempotencyKey    String
+  provider          String?
+  providerPaymentId String?
+  providerEventId   String?
+  customerReference String?
+  verifiedAt        DateTime?
+  verifiedByUserId  String?
+  verifiedBy        User?               @relation("CashPaymentVerifier", fields: [verifiedByUserId, shopId], references: [id, shopId], onDelete: Restrict)
+  expiresAt         DateTime?
+  failureCode       String?
+  createdAt         DateTime            @default(now())
+  updatedAt         DateTime            @updatedAt
+  providerEvents    PaymentProviderEvent[]
+
+  @@unique([orderId, idempotencyKey])
+  @@unique([provider, providerPaymentId])
+  @@unique([provider, providerEventId])
+  @@index([shopId, status, createdAt])
+  @@index([orderId, status])
+  @@unique([id, shopId])
+}
+
+model PaymentProviderEvent {
+  id              String         @id @default(uuid())
+  provider        String
+  providerEventId String
+  attemptId       String
+  shopId          String
+  attempt         PaymentAttempt @relation(fields: [attemptId, shopId], references: [id, shopId], onDelete: Restrict)
+  payloadSha256   String         @db.Char(64)
+  outcome         String
+  receivedAt      DateTime       @default(now())
+
+  @@unique([provider, providerEventId])
+  @@index([attemptId, receivedAt])
+}
+
+model PrintJob {
+  id                    String          @id @default(uuid())
+  orderId               String
+  shopId                String
+  order                 PrintOrder      @relation(fields: [orderId, shopId], references: [id, shopId], onDelete: Restrict)
+  shop                  Shop            @relation(fields: [shopId], references: [id], onDelete: Restrict)
+  status                PrintJobStatus  @default(authorized)
+  requestKey            String          @unique
+  isReprint             Boolean         @default(false)
+  reprintReason         String?
+  createdById           String
+  createdBy             User            @relation("PrintJobCreator", fields: [createdById, shopId], references: [id, shopId], onDelete: Restrict)
+  settingsConfirmedAt   DateTime?
+  settingsConfirmedById String?
+  settingsConfirmedBy   User?           @relation("PrintJobSettingsConfirmer", fields: [settingsConfirmedById, shopId], references: [id, shopId], onDelete: Restrict)
+  finishedById          String?
+  finishedBy            User?           @relation("PrintJobFinisher", fields: [finishedById, shopId], references: [id, shopId], onDelete: Restrict)
+  finishedAt            DateTime?
+  outcomeReason         String?
+  createdAt             DateTime        @default(now())
+  updatedAt             DateTime        @updatedAt
+  authorization         PrintAuthorization?
+
+  @@unique([id, shopId])
+  @@index([shopId, status, createdAt])
+  @@index([orderId, createdAt])
+}
+
+model PrintAuthorization {
+  id         String                    @id @default(uuid())
+  jobId      String                    @unique
+  orderId    String
+  shopId     String
+  job        PrintJob                  @relation(fields: [jobId, shopId], references: [id, shopId], onDelete: Restrict)
+  order      PrintOrder                @relation(fields: [orderId, shopId], references: [id, shopId], onDelete: Restrict)
+  shop       Shop                      @relation(fields: [shopId], references: [id], onDelete: Restrict)
+  tokenHash  String                    @unique @db.Char(64)
+  status     PrintAuthorizationStatus  @default(issued)
+  expiresAt  DateTime
+  consumedAt DateTime?
+  revokedAt  DateTime?
+  createdAt  DateTime                  @default(now())
+
+  @@index([shopId, status, expiresAt])
+  @@index([orderId, createdAt])
+  @@unique([jobId, shopId])
+}
+
+model UploadSession {
+  id                String              @id @default(uuid())
+  orderId           String
+  shopId            String
+  order             PrintOrder          @relation(fields: [orderId, shopId], references: [id, shopId], onDelete: Restrict)
+  tokenHash         String              @unique @db.Char(64)
+  status            UploadSessionStatus @default(issued)
+  objectKey         String              @unique
+  expectedBytes     BigInt
+  receivedBytes     BigInt?
+  clientFileName    String
+  declaredContentType String?
+  printOptions      Json
+  expiresAt         DateTime
+  startedAt         DateTime?
+  completedAt       DateTime?
+  consumedAt        DateTime?
+  createdAt         DateTime            @default(now())
+  updatedAt         DateTime            @default(now()) @updatedAt
+  file              PrintFile?
+
+  @@unique([id, orderId])
+  @@unique([id, shopId])
+  @@index([shopId, status, expiresAt])
+  @@index([orderId, createdAt])
 }
 
 model PrintFile {
@@ -213,9 +520,26 @@ model PrintFile {
   status      FileStatus @default(pending)
   deleteAfter DateTime?
   createdAt   DateTime   @default(now())
+  uploadSessionId   String?            @unique
+  uploadSession     UploadSession?     @relation(fields: [uploadSessionId, orderId], references: [id, orderId], onDelete: Restrict)
+  originalName      String?
+  declaredContentType String?
+  detectedContentType String?
+  sha256            String?            @db.Char(64)
+  securityStatus    FileSecurityStatus @default(pending)
+  normalizedKey     String?            @unique
+  previewKey        String?            @unique
+  pageCount         Int?
+  securityCheckedAt DateTime?
+  failureCode       String?
+  normalizedContentType String?
+  normalizedSha256  String?            @db.Char(64)
+  updatedAt         DateTime           @default(now()) @updatedAt
 
   @@index([orderId])
   @@index([status, deleteAfter])
+  @@index([orderId, securityStatus, status, createdAt])
+  @@unique([uploadSessionId, orderId])
 }
 
 model StorageQuota {
@@ -310,6 +634,58 @@ model AuthAuditEvent {
   action    AuthAuditAction
   ip        String
   createdAt DateTime        @default(now())
+
+  @@index([userId, createdAt])
+  @@index([action, createdAt])
+}
+
+model SuperAdminMfaEnrollment {
+  userId                String   @id
+  user                  User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  enrolled              Boolean  @default(false)
+  encryptedSecret       String?
+  pendingEncryptedSecret String?
+  pendingExpiresAt      DateTime?
+  lastAcceptedTimeStep  Int?
+  enrolledAt            DateTime?
+  updatedAt             DateTime @updatedAt
+}
+
+model SuperAdminRecoveryCode {
+  id         String   @id @default(uuid())
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  codeHash   String   @db.Char(64)
+  consumedAt DateTime?
+  revokedAt  DateTime?
+  createdAt  DateTime @default(now())
+
+  @@unique([userId, codeHash])
+  @@index([userId, consumedAt, revokedAt])
+}
+
+model SuperAdminMfaChallenge {
+  id            String   @id @default(uuid())
+  userId        String
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  challengeHash String   @unique @db.Char(64)
+  attempts      Int      @default(0)
+  expiresAt     DateTime
+  consumedAt    DateTime?
+  invalidatedAt DateTime?
+  createdAt     DateTime @default(now())
+
+  @@index([userId, expiresAt])
+}
+
+model SuperAdminMfaAuditEvent {
+  id        String                   @id @default(uuid())
+  userId    String
+  user      User                     @relation(fields: [userId], references: [id], onDelete: Restrict)
+  action    SuperAdminMfaAuditAction
+  ip        String                   @default("")
+  metadata  Json?
+  createdAt DateTime                 @default(now())
 
   @@index([userId, createdAt])
   @@index([action, createdAt])

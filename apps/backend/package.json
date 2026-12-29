@@ -8,17 +8,20 @@
     "start": "node --env-file-if-exists=.env dist/server.js",
     "build": "prisma generate && tsc -p tsconfig.build.json",
     "typecheck": "prisma generate && tsc --noEmit",
-    "test": "prisma generate && vitest run",
+    "test": "prisma generate && vitest run --exclude **/*.integration.test.ts",
     "db:generate": "prisma generate",
     "db:validate": "prisma validate",
     "db:deploy": "prisma migrate deploy",
     "db:status": "prisma migrate status",
     "admin:bootstrap": "node --env-file-if-exists=.env --import tsx src/scripts/bootstrap-admin.ts",
-    "email:test": "node --env-file-if-exists=.env --import tsx src/scripts/send-test-email.ts"
+    "admin:mfa-bootstrap": "node --env-file-if-exists=.env --import tsx src/scripts/bootstrap-admin-mfa.ts",
+    "email:test": "node --env-file-if-exists=.env --import tsx src/scripts/send-test-email.ts",
+    "test:integration": "prisma generate && node scripts/run-tests.mjs"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "3.1197.0",
     "@aws-sdk/s3-request-presigner": "3.1197.0",
+    "@node-rs/argon2": "2.0.2",
     "@prisma/client": "6.19.3",
     "express": "5.3.0",
     "helmet": "8.1.0",

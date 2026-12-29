@@ -9,6 +9,7 @@ import { dashboard, effectiveStatus } from './dashboard.js';
 import type { Config } from '../../config/env.js';
 import { approveRegistration, rejectRegistration } from '../auth/registration.js';
 import { enqueueEmail } from '../notifications/outbox.js';
+import { createPricingRule } from '../shop/pricing.js';
 const createSchema = z
   .object({
     name: z.string().trim().min(2).max(100),
@@ -52,6 +53,10 @@ const planSchema = z
   .strict();
 const rejectSchema = z.object({ reviewNote: z.string().trim().max(500).default('') }).strict();
 const assignPlanSchema = z.object({ planId: z.uuid() }).strict();
+const pricingRuleSchema = z.object({
+  paperSize: z.enum(['A4', 'A3']), colourMode: z.enum(['bw', 'colour']),
+  duplex: z.boolean(), pricePerSheetPaise: z.number().int().min(0).max(100_000_000),
+}).strict();
 const subscriptionActionSchema = z
   .object({ action: z.enum(['pause', 'reactivate', 'cancel']) })
   .strict();
@@ -420,6 +425,20 @@ export function adminRouter(db?: PrismaClient, config?: Config) {
         throw new HttpError(409, 'CONFLICT', 'Shop code, username, or email is already in use');
       throw error;
     }
+  });
+  router.get('/shops/:id/pricing-rules', async (req, res) => {
+    await requireAdmin(db, req);
+    const shopId = identifier(req.params.id);
+    if (!(await db!.shop.findUnique({ where: { id: shopId }, select: { id: true } })))
+      throw new HttpError(404, 'NOT_FOUND', 'Shop not found');
+    res.json(await db!.shopPricingRule.findMany({ where: { shopId }, orderBy: [{ paperSize: 'asc' }, { colourMode: 'asc' }, { duplex: 'asc' }, { version: 'desc' }] }));
+  });
+  router.post('/shops/:id/pricing-rules', async (req, res) => {
+    const actor = await requireAdmin(db, req), shopId = identifier(req.params.id), data = input(pricingRuleSchema, req.body);
+    if (!(await db!.shop.findUnique({ where: { id: shopId }, select: { id: true } })))
+      throw new HttpError(404, 'NOT_FOUND', 'Shop not found');
+    const rule = await createPricingRule(db!, { shopId, actorId: actor.id, ip: req.ip, ...data });
+    res.status(201).json(rule);
   });
   router.post('/shops/:id/action', async (req, res) => {
     const actor = await requireAdmin(db, req),

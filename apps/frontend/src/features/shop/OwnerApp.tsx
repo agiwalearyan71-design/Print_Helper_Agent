@@ -1,18 +1,21 @@
 import { useEffect, useState } from 'react';
-import { Store, ClipboardList, Printer, WalletCards } from 'lucide-react';
+import { Store, ClipboardList, Printer, WalletCards, Settings } from 'lucide-react';
 import { DashboardShell } from '../../components/DashboardShell';
 import { DataTable, Metric, Status } from '../../components/DataTable';
 import { formatDate, formatMoney } from '../admin/model';
 import { ApiError, signOut } from '../../services/adminApi';
 import { DeviceEnrollment } from './DeviceEnrollment';
+import { OrderInbox } from './OrderInbox';
 import { LoginForm } from '../auth/LoginForm';
+import { SetupWizard } from './SetupWizard';
 import { ownerDashboard, ownerSession, setAccepting, type OwnerData } from './service';
-type Section = 'overview' | 'orders' | 'printers' | 'subscriptions';
+type Section = 'overview' | 'orders' | 'printers' | 'subscriptions' | 'settings';
 const nav = [
   { id: 'overview', label: 'Overview', icon: Store },
   { id: 'orders', label: 'Orders', icon: ClipboardList },
   { id: 'printers', label: 'Printers', icon: Printer },
   { id: 'subscriptions', label: 'Subscription', icon: WalletCards },
+  { id: 'settings', label: 'Pricing & payments', icon: Settings },
 ] as const;
 type State =
   | { kind: 'loading' }
@@ -135,10 +138,10 @@ export function OwnerApp() {
             <h2 className="section-heading">Shop availability</h2>
             <div className="flex gap-3 items-center mt-3">
               <Status value={d.shop.status} />
-              <Status value={d.shop.accepting ? 'open' : 'paused'} />
+            <Status value={d.setup.complete && d.shop.accepting ? 'open' : 'setup required'} />
               <button
                 className="button"
-                disabled={busy}
+                disabled={busy || !d.setup.complete}
                 onClick={async () => {
                   setBusy(true);
                   setActionError('');
@@ -152,7 +155,7 @@ export function OwnerApp() {
                   }
                 }}
               >
-                {d.shop.accepting ? 'Pause orders' : 'Resume orders'}
+                {d.shop.accepting ? 'Pause orders' : d.setup.complete ? 'Resume orders' : 'Complete setup to accept orders'}
               </button>
             </div>
             {actionError && (
@@ -166,24 +169,7 @@ export function OwnerApp() {
           </section>
         </>
       )}
-      {section === 'orders' && (
-        <section className="panel">
-          <h2 className="section-heading p-4">Recent orders</h2>
-          <DataTable
-            columns={['Order ID', 'Created', 'Amount', 'Payment', 'Status']}
-            rows={d.orders.map((o) => ({
-              key: o.id,
-              cells: [
-                o.id,
-                formatDate(o.createdAt),
-                formatMoney(o.amountPaise),
-                <Status value={o.paidAt ? 'paid' : 'pending'} />,
-                <Status value={o.status} />,
-              ],
-            }))}
-          />
-        </section>
-      )}
+      {section === 'orders' && <OrderInbox orders={d.orders} paymentPolicy={d.paymentPolicy} onRefresh={reload} />}
       {section === 'printers' && (
         <div className="space-y-4">
           <DeviceEnrollment onRefresh={reload} />
@@ -228,6 +214,7 @@ export function OwnerApp() {
           />
         </section>
       )}
+      {section === 'settings' && <SetupWizard onComplete={() => { reload(); setSection('overview'); }} />}
     </DashboardShell>
   );
 }

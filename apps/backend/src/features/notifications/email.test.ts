@@ -5,6 +5,8 @@ import { enqueueEmail, processEmailOutbox } from './outbox.js';
 
 const config: Config = {
   NODE_ENV: 'test', APP_ORIGIN: 'https://app.example.test', PORT: 3001,
+  SUPER_ADMIN_MFA_ENABLED: false, MFA_ISSUER: 'Print-Helper Admin',
+  SESSION_COOKIE_SECURE: true, OTP_SECRET: 'test-otp-secret-' + 'a'.repeat(40),
   RESEND_API_KEY: 'test-key', EMAIL_FROM: 'Print Helper <test@example.test>',
   ADMIN_NOTIFICATION_EMAIL: 'admin@example.test', DATABASE_URL: undefined,
   SHOPKEEPER_EMAIL_DELIVERY_ENABLED: true, TEST_EMAIL_RECIPIENT: 'test@example.test',
@@ -43,6 +45,13 @@ describe('email notifications', () => {
     const payload = JSON.parse(fetchMock.mock.calls[0]![1]!.body as string) as Record<string, unknown>;
     expect(payload.html).toContain('Your shop is verified');
     expect(payload.text).toContain('Your shop is verified');
+  });
+
+  it('does not pass malformed recipient values to the structured provider API', async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    await expect(sendEmail(config, 'owner@example.test\r\nBcc:other@example.test', renderEmail(event))).rejects.toThrow(/recipient/i);
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it('renders the login code in both email alternatives and reports quota rejection', async () => {

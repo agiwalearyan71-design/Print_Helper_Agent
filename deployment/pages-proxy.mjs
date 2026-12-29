@@ -1,5 +1,31 @@
 const MAX_BODY = 64 * 1024;
 const allowedMethods = new Set(['GET', 'HEAD', 'POST', 'PATCH', 'DELETE', 'OPTIONS']);
+const AGENT_ROUTE = /^\/api\/v1\/agent(?:[/.;]|$)/i;
+
+function validatedApiPath(pathname) {
+  let decoded = pathname;
+  try {
+    for (let pass = 0; pass < 8; pass += 1) {
+      // Reject escapes that change URL path structure. Different routers can
+      // otherwise disagree about whether these are separators or data.
+      const next = decodeURIComponent(decoded);
+      if (next.includes('\\') || (next.match(/\//g)?.length ?? 0) > (decoded.match(/\//g)?.length ?? 0))
+        return undefined;
+      if (next === decoded) break;
+      decoded = next;
+      if (pass === 7) return undefined;
+    }
+  } catch {
+    return undefined;
+  }
+  if (
+    !decoded.startsWith('/api/v1/') ||
+    decoded.includes('//') ||
+    /[\u0000-\u001f\u007f]/.test(decoded)
+  )
+    return undefined;
+  return { decoded, reservedAgent: AGENT_ROUTE.test(decoded) };
+}
 
 function error(status, code, message) {
   return Response.json(
@@ -38,14 +64,17 @@ async function readBody(request) {
 }
 
 /** Small JSON API proxy, not a file upload proxy. No cache or cross-origin redirects. */
-export async function proxyApi(request, env, fetchUpstream = fetch) {
+export async function proxyApi(request, env, fetchUpstream = fetch, timeoutMs = 25_000) {
   const incoming = new URL(request.url);
-  if (!incoming.pathname.startsWith('/api/v1/') || incoming.pathname.startsWith('/api/v1/agent/'))
+  const route = validatedApiPath(incoming.pathname);
+  if (!route || route.reservedAgent)
     return error(404, 'NOT_FOUND', 'API route not found');
   if (!allowedMethods.has(request.method))
     return error(405, 'METHOD_NOT_ALLOWED', 'Method not supported');
   let target;
   try {
+    if (typeof env.CONTROL_PROXY_TOKEN !== 'string' || env.CONTROL_PROXY_TOKEN.length < 32)
+      throw new Error('invalid');
     target = new URL(env.API_ORIGIN);
     if (
       target.protocol !== 'https:' ||
@@ -67,6 +96,7 @@ export async function proxyApi(request, env, fetchUpstream = fetch) {
     const value = request.headers.get(name);
     if (value !== null) headers.set(name, value);
   }
+  headers.set('x-control-proxy-token', env.CONTROL_PROXY_TOKEN);
   const origin = request.headers.get('origin');
   if (
     (origin && origin !== incoming.origin) ||
@@ -86,7 +116,7 @@ export async function proxyApi(request, env, fetchUpstream = fetch) {
       body,
       redirect: 'manual',
       cache: 'no-store',
-      signal: AbortSignal.timeout(25_000),
+      signal: AbortSignal.timeout(timeoutMs),
     });
     if (upstream.status >= 300 && upstream.status < 400)
       return error(502, 'API_REDIRECT_DENIED', 'Service temporarily unavailable');

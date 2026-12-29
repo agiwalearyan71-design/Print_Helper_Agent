@@ -1,4 +1,30 @@
 import { test, expect } from '@playwright/test';
+const ownerDashboard = (shopName = 'Demo Shop', accepting = true) => ({
+  shop: {
+    name: shopName,
+    code: 'CAFE-DEMO',
+    status: 'active',
+    trialEndsAt: '2027-01-01T00:00:00Z',
+    accepting,
+  },
+  setup: {
+    pricingComplete: true,
+    paymentComplete: true,
+    complete: true,
+    acceptingOrders: true,
+    missing: [],
+  },
+  orders: [],
+  devices: [],
+  subscriptions: [],
+  paymentPolicy: {
+    requireVerifiedBeforeDispatch: true as const,
+    cashEnabled: false,
+    upiEnabled: false,
+    onlineEnabled: false,
+  },
+  summary: { orders: 0, paidRevenuePaise: 0 },
+});
 test('preview navigation, filtering and disabled mutations', async ({ page }) => {
   await page.goto('http://127.0.0.1:4173');
   await expect(page.getByRole('status')).toContainText('Development preview');
@@ -122,22 +148,7 @@ test('shop workspace displays own shop data and accepting control', async ({ pag
   );
   let accepting = true;
   await page.route('**/api/v1/shop/dashboard', (r) =>
-    r.fulfill({
-      status: 200,
-      json: {
-        shop: {
-          name: 'Demo Shop',
-          code: 'CAFE-DEMO',
-          status: 'active',
-          trialEndsAt: '2027-01-01T00:00:00Z',
-          accepting,
-        },
-        orders: [],
-        devices: [],
-        subscriptions: [],
-        summary: { orders: 0, paidRevenuePaise: 0 },
-      },
-    }),
+    r.fulfill({ status: 200, json: ownerDashboard('Demo Shop', accepting) }),
   );
   await page.route('**/api/v1/shop/accepting', (r) => {
     expect(r.request().postDataJSON()).toEqual({ accepting: false });
@@ -152,7 +163,7 @@ test('shop workspace displays own shop data and accepting control', async ({ pag
     .getByRole('navigation', { name: 'Shop navigation' })
     .getByRole('button', { name: 'Orders' })
     .click();
-  await expect(page.getByRole('heading', { name: 'Recent orders' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Order inbox' })).toBeVisible();
 });
 
 test('customer portal counts local PDF and never submits order', async ({ page }) => {
@@ -188,22 +199,7 @@ test('shop owner can enroll an agent and see a one-time key', async ({ page }) =
     r.fulfill({ status: 200, json: { username: 'demo_shop', role: 'cafe_owner' } }),
   );
   await page.route('**/api/v1/shop/dashboard', (r) =>
-    r.fulfill({
-      status: 200,
-      json: {
-        shop: {
-          name: 'Demo Shop',
-          code: 'CAFE-DEMO',
-          status: 'active',
-          trialEndsAt: '2027-01-01T00:00:00Z',
-          accepting: true,
-        },
-        orders: [],
-        devices: [],
-        subscriptions: [],
-        summary: { orders: 0, paidRevenuePaise: 0 },
-      },
-    }),
+    r.fulfill({ status: 200, json: ownerDashboard() }),
   );
   await page.route('**/api/v1/shop/devices', (r) => {
     expect(r.request().postDataJSON()).toEqual({ name: 'Test Printer PC' });

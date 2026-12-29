@@ -6,7 +6,7 @@ import type { Config } from '../../config/env.js';
 import { HttpError } from '../../middleware/errors.js';
 import { enqueueEmail } from '../notifications/outbox.js';
 import { hashPassword, passwordSchema, usernameSchema } from './password.js';
-import { createLoginLimiter } from './rate-limit.js';
+import { registrationRateLimits } from './email-otp.js';
 
 const registerSchema = z
   .object({
@@ -21,13 +21,12 @@ const registerSchema = z
 
 export function registrationRouter(config: Config, db?: PrismaClient) {
   const router = Router();
-  const limit = createLoginLimiter();
   router.post('/register', async (req, res) => {
     if (!db) throw new HttpError(503, 'DATABASE_UNAVAILABLE', 'Database unavailable');
     const parsed = registerSchema.safeParse(req.body);
     if (!parsed.success) throw new HttpError(400, 'INVALID_INPUT', 'Invalid registration details');
     const data = parsed.data;
-    limit(req.ip ?? 'unknown', data.username);
+    await registrationRateLimits(db, config, data.username, req.ip ?? 'unknown');
     const existingUser = await db.user.findFirst({
       where: { OR: [{ username: data.username }, { email: data.email }] },
       select: { id: true },

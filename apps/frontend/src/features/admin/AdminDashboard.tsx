@@ -12,6 +12,7 @@ import {
   Store,
   UsersRound,
   WalletCards,
+  ShieldCheck,
   type LucideIcon,
 } from 'lucide-react';
 import { DashboardShell, type DashboardNavigationItem } from '../../components/DashboardShell';
@@ -20,6 +21,7 @@ import { sections, type DashboardData, type Section } from './types';
 import { formatMoney } from './model';
 import { Shops } from './Shops';
 import { Sessions, Devices, Health, Subscriptions, Logs } from './OtherSections';
+import { SuperAdminMfaSettings } from './SuperAdminMfaSettings';
 const sectionIcons: Record<Section, LucideIcon> = {
   shops: Store,
   sessions: UsersRound,
@@ -27,6 +29,7 @@ const sectionIcons: Record<Section, LucideIcon> = {
   health: Database,
   subscriptions: WalletCards,
   logs: Activity,
+  security: ShieldCheck,
 };
 const navigation: DashboardNavigationItem<Section>[] = sections.map(({ id, label }) => ({
   id,
@@ -100,6 +103,7 @@ export function AdminDashboard({
       {section === 'health' && <Health data={data} />}
       {section === 'subscriptions' && <Subscriptions data={data} />}
       {section === 'logs' && <Logs data={data} />}
+      {section === 'security' && !preview && <SuperAdminMfaSettings />}
     </DashboardShell>
   );
 }

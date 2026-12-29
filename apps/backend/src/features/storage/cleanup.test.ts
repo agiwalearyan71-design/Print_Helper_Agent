@@ -69,12 +69,13 @@ describe('expired storage cleanup', () => {
 
   it('validates batch size and time before querying', async () => {
     const { db, findMany } = databaseWithFiles([]);
-    await expect(cleanExpiredStorageFiles(db, { batchSize: 0 })).rejects.toThrow(
+    const storage = { deleteObject: vi.fn().mockResolvedValue(undefined) };
+    await expect(cleanExpiredStorageFiles(db, storage, { batchSize: 0 })).rejects.toThrow(
       'between 1 and 100',
     );
-    await expect(cleanExpiredStorageFiles(db, { now: new Date(Number.NaN) })).rejects.toThrow(
-      'valid date',
-    );
+    await expect(
+      cleanExpiredStorageFiles(db, storage, { now: new Date(Number.NaN) }),
+    ).rejects.toThrow('valid date');
     expect(findMany).not.toHaveBeenCalled();
   });
 });

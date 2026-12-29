@@ -1,0 +1,6 @@
+name = "print-helper-private-staging"
+compatibility_date = "2026-12-29"
+pages_build_output_dir = "apps/frontend/dist"
+
+# Cloudflare Pages Functions are discovered from /functions. The function at
+# functions/api/v1/[[path]].js invokes the shared control-API proxy.

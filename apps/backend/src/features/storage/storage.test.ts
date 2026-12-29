@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { S3Client, HeadObjectCommand, DeleteObjectCommand } from '@aws-sdk/client-s3';
+import { S3Client, HeadObjectCommand, GetObjectCommand, DeleteObjectCommand } from '@aws-sdk/client-s3';
 import { randomUUID } from 'node:crypto';
 import { createR2Storage, readR2Config } from './r2.js';
+import { Readable } from 'node:stream';
 import {
   createObjectKey,
   validateFile,
@@ -97,5 +98,24 @@ describe('R2 storage foundation (no network)', () => {
     } finally {
       storage.close();
     }
+  });
+  it('opens a private object as a server-side stream without returning a signed URL', async () => {
+    const client = new S3Client({ region: 'auto', credentials: config });
+    const key = createObjectKey(randomUUID());
+    const bytes = Buffer.from('synthetic-print-preview-fixture');
+    const { vi } = await import('vitest');
+    vi.spyOn(client, 'send').mockImplementation(async (cmd: unknown) => {
+      expect(cmd).toBeInstanceOf(GetObjectCommand);
+      expect((cmd as GetObjectCommand).input.Key).toBe(key);
+      return { Body: Readable.from([bytes]), ContentLength: bytes.length };
+    });
+    const storage = createR2Storage(config, client);
+    try {
+      const opened = await storage.openObject(key);
+      expect(opened.contentLength).toBe(bytes.length);
+      const chunks: Buffer[] = [];
+      for await (const chunk of opened.body) chunks.push(Buffer.from(chunk));
+      expect(Buffer.concat(chunks)).toEqual(bytes);
+    } finally { storage.close(); }
   });
 });

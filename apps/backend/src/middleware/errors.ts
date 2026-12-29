@@ -1,4 +1,5 @@
 import type { ErrorRequestHandler, RequestHandler } from 'express';
+import { MfaError } from '../features/super-admin-mfa/types.js';
 export class HttpError extends Error {
   constructor(
     public status: number,
@@ -13,7 +14,7 @@ export const notFound: RequestHandler = (_req, _res, next) =>
 export const errors: ErrorRequestHandler = (error, _req, res, next) => {
   if (res.headersSent) return next(error);
   const code =
-    error instanceof HttpError
+    error instanceof HttpError || error instanceof MfaError
       ? error.status
       : error?.type === 'entity.too.large'
         ? 413
@@ -21,7 +22,7 @@ export const errors: ErrorRequestHandler = (error, _req, res, next) => {
           ? 400
           : 500;
   const body =
-    error instanceof HttpError
+    error instanceof HttpError || error instanceof MfaError
       ? { code: error.code, message: error.message }
       : {
           code:

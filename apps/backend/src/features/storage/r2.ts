@@ -6,6 +6,7 @@ import {
   DeleteObjectCommand,
 } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
+import type { Readable } from 'node:stream';
 import {
   checkObjectKey,
   validateFile,
@@ -87,6 +88,33 @@ export function createR2Storage(config: R2Config, client?: S3Client) {
         throw new Error('Stored object metadata does not match reservation.');
       return { bytes: expected.bytes, contentType: expected.contentType, etag: result.ETag };
     },
+    /** Internal pipeline write for server-generated normalized artifacts only. */
+    async putPrivateObject(key: string, bytes: Buffer, contentType: 'application/pdf' | 'image/png') {
+      const safeKey = checkObjectKey(key);
+      if (!Buffer.isBuffer(bytes) || bytes.length < 1 || bytes.length > 100 * 1024 * 1024)
+        throw new Error('Processed document size is invalid.');
+      const sha256 = createHash('sha256').update(bytes).digest('hex');
+      await s3.send(new PutObjectCommand({
+        ...object(safeKey),
+        Body: bytes,
+        ContentLength: bytes.length,
+        ContentType: contentType,
+        IfNoneMatch: '*',
+        Metadata: { sha256 },
+      }));
+      return { key: safeKey, bytes: bytes.length, sha256, contentType };
+    },
+    async headObject(key: string) {
+      try {
+        const result = await s3.send(new HeadObjectCommand(object(key)));
+        if (result.ContentLength === undefined) return null;
+        return { key, bytes: result.ContentLength, contentType: result.ContentType, etag: result.ETag };
+      } catch (error) {
+        const status = (error as { $metadata?: { httpStatusCode?: number } })?.$metadata?.httpStatusCode;
+        if (status === 404) return null;
+        throw error;
+      }
+    },
     /** Only issue to an authenticated agent leased to the order's shop. */
     async signDownload(key: string) {
       return {
@@ -95,6 +123,13 @@ export function createR2Storage(config: R2Config, client?: S3Client) {
         }),
         expiresIn: DOWNLOAD_TTL_SECONDS,
       };
+    },
+    /** Return a private object stream to an authenticated API route; no URL leaves the server. */
+    async openObject(key: string): Promise<{ body: Readable; contentLength?: number }> {
+      const result = await s3.send(new GetObjectCommand(object(key)));
+      if (!result.Body || typeof (result.Body as { pipe?: unknown }).pipe !== 'function')
+        throw new Error('Private object stream is unavailable.');
+      return { body: result.Body as Readable, contentLength: result.ContentLength };
     },
     /** Delete only after all upload URLs expired; otherwise a retry could recreate the object. */
     async deleteObject(key: string) {
@@ -105,3 +140,4 @@ export function createR2Storage(config: R2Config, client?: S3Client) {
     },
   };
 }
+import { createHash } from 'node:crypto';

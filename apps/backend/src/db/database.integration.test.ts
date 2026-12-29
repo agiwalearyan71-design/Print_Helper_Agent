@@ -1,9 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { PrismaClient } from '@prisma/client';
 import { afterAll, describe, expect, it } from 'vitest';
-const url = process.env.TEST_DATABASE_URL;
-if (url && !new URL(url).pathname.endsWith('_test'))
-  throw new Error('Use a disposable database ending in _test');
+import { integrationDatabaseUrl } from './integration-database.js';
+const url = integrationDatabaseUrl(process.env.TEST_DATABASE_URL);
 const db = url ? new PrismaClient({ datasourceUrl: url }) : null;
 afterAll(async () => {
   await db?.$disconnect();

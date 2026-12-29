@@ -4,6 +4,7 @@ import type { Config } from '../../config/env.js';
 import { HttpError } from '../../middleware/errors.js';
 import { effectiveStatus } from '../admin/dashboard.js';
 import { generateShopQr } from './qr.js';
+import { getShopSetupState } from '../shop/onboarding.js';
 export function publicShopRouter(db?: PrismaClient, config?: Config) {
   const router = Router();
   router.get('/shops/:code', async (req, res) => {
@@ -13,6 +14,7 @@ export function publicShopRouter(db?: PrismaClient, config?: Config) {
     const shop = await db.shop.findUnique({
       where: { code },
       select: {
+        id: true,
         name: true,
         code: true,
         status: true,
@@ -23,7 +25,8 @@ export function publicShopRouter(db?: PrismaClient, config?: Config) {
     });
     if (!shop || !['trial', 'active'].includes(effectiveStatus(shop, new Date())))
       throw new HttpError(404, 'NOT_FOUND', 'Shop not found');
-    res.json({ name: shop.name, code: shop.code, accepting: shop.accepting });
+    const setup = await getShopSetupState(db, shop.id);
+    res.json({ name: shop.name, code: shop.code, accepting: shop.accepting && setup.complete });
   });
   router.get('/shops/:code/qr', async (req, res) => {
     const code = req.params.code.trim().toUpperCase();

@@ -1,4 +1,7 @@
 import type { Config } from '../../config/env.js';
+import { z } from 'zod';
+
+const emailAddress = z.email();
 
 export type EmailContent = { subject: string; text: string; html: string };
 export type EmailEvent =
@@ -54,6 +57,7 @@ export class EmailProviderError extends Error {
 
 export async function sendEmail(config: Config, to: string, content: EmailContent): Promise<{ providerId: string }> {
   if (!config.RESEND_API_KEY || !config.EMAIL_FROM) throw new Error('Email provider is not configured');
+  if (!emailAddress.safeParse(to).success) throw new Error('Email recipient address is invalid');
   const response = await fetch('https://api.resend.com/emails', {
     method: 'POST',
     headers: { Authorization: `Bearer ${config.RESEND_API_KEY}`, 'Content-Type': 'application/json' },

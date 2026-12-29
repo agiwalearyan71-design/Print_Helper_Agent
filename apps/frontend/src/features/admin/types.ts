@@ -79,7 +79,7 @@ export interface DashboardData {
     activeBytes: number;
   };
 }
-export type Section = 'shops' | 'sessions' | 'devices' | 'health' | 'subscriptions' | 'logs';
+export type Section = 'shops' | 'sessions' | 'devices' | 'health' | 'subscriptions' | 'logs' | 'security';
 export const sections: { id: Section; label: string; description: string }[] = [
   {
     id: 'shops',
@@ -99,4 +99,5 @@ export const sections: { id: Section; label: string; description: string }[] = [
   },
   { id: 'subscriptions', label: 'Subscriptions', description: 'Review cafe subscription history.' },
   { id: 'logs', label: 'Activity logs', description: 'Review administrative and security events.' },
+  { id: 'security', label: 'Security', description: 'Manage Super Admin MFA and recovery codes.' },
 ];

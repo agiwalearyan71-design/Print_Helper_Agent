@@ -4,7 +4,10 @@ import type { Request, Response } from 'express';
 import { HttpError } from '../../middleware/errors.js';
 import type { Config } from '../../config/env.js';
 import { effectiveStatus } from '../admin/dashboard.js';
-const TTL_MS = 12 * 60 * 60 * 1000;
+export const SHOPKEEPER_SESSION_TTL_MS = 24 * 60 * 60 * 1000;
+export const SUPER_ADMIN_SESSION_TTL_MS = 8 * 60 * 60 * 1000;
+export const SHOPKEEPER_INACTIVITY_TIMEOUT_MS = 12 * 60 * 60 * 1000;
+export const SUPER_ADMIN_INACTIVITY_TIMEOUT_MS = 30 * 60 * 1000;
 const cookieName = 'rn_session';
 export const tokenHash = (token: string) => createHash('sha256').update(token).digest('hex');
 export function cookieToken(req: Request) {
@@ -17,12 +20,20 @@ export function cookieToken(req: Request) {
   const token = entry[0]!.slice(cookieName.length + 1);
   return /^[a-f0-9]{64}$/.test(token) ? token : undefined;
 }
-const cookieOptions = (config: Config) => ({
+export const sessionCookieOptions = (config: Config) => ({
   httpOnly: true,
-  secure: config.NODE_ENV === 'production',
+  secure: config.SESSION_COOKIE_SECURE,
   sameSite: 'strict' as const,
   path: '/',
 });
+export function sessionPolicyForRole(role: string) {
+  return role === 'super_admin'
+    ? { absoluteLifetimeMs: SUPER_ADMIN_SESSION_TTL_MS, inactivityTimeoutMs: SUPER_ADMIN_INACTIVITY_TIMEOUT_MS }
+    : { absoluteLifetimeMs: SHOPKEEPER_SESSION_TTL_MS, inactivityTimeoutMs: SHOPKEEPER_INACTIVITY_TIMEOUT_MS };
+}
+export function sessionInactive(lastSeen: Date, role: string, now = new Date()) {
+  return now.getTime() - lastSeen.getTime() > sessionPolicyForRole(role).inactivityTimeoutMs;
+}
 export async function newSession(
   db: PrismaClient,
   userId: string,
@@ -32,6 +43,9 @@ export async function newSession(
 ) {
   const token = randomBytes(32).toString('hex');
   const previous = cookieToken(req);
+  const user = await db.user.findUnique({ where: { id: userId }, select: { role: true } });
+  if (!user) throw new HttpError(401, 'UNAUTHENTICATED', 'Sign in required');
+  const policy = sessionPolicyForRole(user.role);
   await db.$transaction(async (tx) => {
     if (previous)
       await tx.session.updateMany({
@@ -44,11 +58,11 @@ export async function newSession(
         tokenHash: tokenHash(token),
         device: (req.get('User-Agent') ?? 'Unknown').slice(0, 200),
         ip: req.ip ?? '',
-        expiresAt: new Date(Date.now() + TTL_MS),
+        expiresAt: new Date(Date.now() + policy.absoluteLifetimeMs),
       },
     });
   });
-  res.cookie(cookieName, token, { ...cookieOptions(config), maxAge: TTL_MS });
+  res.cookie(cookieName, token, { ...sessionCookieOptions(config), maxAge: policy.absoluteLifetimeMs });
 }
 export async function revokeSession(db: PrismaClient, req: Request, res: Response, config: Config) {
   const token = cookieToken(req);
@@ -57,7 +71,7 @@ export async function revokeSession(db: PrismaClient, req: Request, res: Respons
       where: { tokenHash: tokenHash(token), revokedAt: null },
       data: { revokedAt: new Date() },
     });
-  res.clearCookie(cookieName, cookieOptions(config));
+  res.clearCookie(cookieName, sessionCookieOptions(config));
 }
 export async function requireSession(db: PrismaClient | undefined, req: Request) {
   const token = cookieToken(req);
@@ -75,6 +89,10 @@ export async function requireSession(db: PrismaClient | undefined, req: Request)
     (!user.shop || !['active', 'trial'].includes(effectiveStatus(user.shop, new Date())))
   )
     throw new HttpError(403, 'SHOP_INACTIVE', 'Shop access unavailable');
+  if (sessionInactive(session.lastSeen, user.role)) {
+    await db.session.updateMany({ where: { id: session.id, revokedAt: null }, data: { revokedAt: new Date() } });
+    throw new HttpError(401, 'SESSION_INACTIVE', 'Your session expired after inactivity. Sign in again.');
+  }
   // Avoid one database write for every API call.
   if (Date.now() - session.lastSeen.getTime() > 60_000)
     await db.session.updateMany({

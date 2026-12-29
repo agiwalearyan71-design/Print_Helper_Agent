@@ -1,0 +1,84 @@
+# Canonical Security Remediation Register
+
+Status: Phase 1 findings reconciled against the current canonical source. Classifications describe the current route graph and implementation; they do not certify unmounted integrations or production infrastructure.
+
+## Critical
+
+| ID | Original finding | Current evidence and classification | Revised severity | Correction / regression coverage | Remaining dependency |
+|---|---|---|---|---|---|
+| C1 | Missing external payment webhook endpoint; `applySignedProviderEvent()` has no mounted route. | Confirmed incomplete functionality. No webhook route invokes the helper, and no online provider is operational. The verified-payment gate fails closed without a trusted verified attempt. | High product/integration blocker; no current payment bypass demonstrated. | The helper's P2002 handling now accepts only identical stored payload hash and attempt ID; conflicting reuse returns `PROVIDER_EVENT_CONFLICT`. Unit tests cover exact replay and conflicting replay. | Payment verification integration: selected provider, signed raw-body endpoint, merchant binding, idempotent persistence, reconciliation and database concurrency tests. |
+| C2 | Razorpay setup may become pending without operational merchant onboarding or webhook handling. | Confirmed incomplete provider capability, not an enabled Razorpay payment path. `shop/router.ts` stores online payments disabled and pending; no operational merchant/webhook flow is mounted. | High product/integration blocker; no live provider exposure found. | Kept Razorpay disabled. Existing payment and onboarding tests verify pending/disabled setup and the trusted payment gate. | Payment verification integration and product-owner approval of provider and onboarding policy. |
+| C3 | Strict Origin middleware rejects non-browser requests; audit proposed allowing requests without Origin. | Blanket-bypass proposal is a false positive. `app.ts` checks browser mutations against configured origin; safe GET/HEAD/OPTIONS and health checks can omit Origin. Agent routes require their own bearer credential and reject browser Origin/Cookie. | No vulnerability found in current route policy. | No blanket bypass added. Shared proxy tests (8) and Vercel proxy tests (3) cover mutation-origin and forwarding behavior. | Give future webhook, worker and direct-stream routes separate authentication and route policy; do not relax browser CSRF checks. |
+| C4 | Bare UUID upload object keys may permit cross-tenant object access. | Confirmed storage-key format mismatch. Issuance and upload/read paths are not mounted as customer HTTP routes; R2 storage methods are primitives. No current client-controlled object-key authorization path was found, so remote cross-tenant exploitability is unconfirmed. | Low current exposure; high prerequisite before enabling customer uploads. | New upload sessions use `createObjectKey(order.id)`. No stored objects were renamed. Browser-print regression verifies a different shop's DB-scoped authorization lookup misses and cannot consume access. | Secure document pipeline integration must bind all original, quarantine, normalized and preview access to authenticated shop/order/file records. Add per-route tenant tests before mounting. |
+
+## High
+
+| ID | Original finding | Current evidence and classification | Revised severity | Correction / regression coverage | Remaining dependency |
+|---|---|---|---|---|---|
+| H1 | Session cookie `Secure` depends on production mode. | Confirmed configuration-dependent hardening gap: HTTPS staging could omit `Secure` if `NODE_ENV` were mislabelled. | Fixed; residual deployment config risk is Low. | Added `SESSION_COOKIE_SECURE`, default true. False is accepted only for explicit HTTP loopback development. Auth unit tests cover defaults and reject non-loopback/production exceptions. HttpOnly, SameSite, expiry and revocation remain. | Keep default in hosted environments; verify deployed HTTPS configuration. |
+| H2 | Storage quota checks may race concurrent upload reservation/verification. | Quota reservation uses a locked singleton and conditional capacity update, but `issueUploadSession()` is not wired to reservation or a complete upload lifecycle. No reachable customer upload endpoint currently exercises the race. | Incomplete integration; no current reachable upload quota bypass demonstrated. | No partial reservation/release code added. Existing storage quota unit/integration coverage exercises atomic capacity primitives. | Secure document pipeline must integrate reservation, commit, release, expiry and failure transitions atomically and test concurrent uploads. |
+| H3 | Signed Content-Type does not prove actual uploaded bytes are safe. | Confirmed limitation: R2 verification checks object metadata; extension and declared MIME do not establish actual format or safe structure. Upload route is not mounted and no canonical production path writes trusted validation evidence. | High blocker before uploads are enabled; no present public endpoint to exploit. | Existing review/print gates remain fail-closed when trusted per-file evidence is absent. No competing validator was added. | Integrate the isolated secure document pipeline: magic-byte/structure validation, real scanner, isolated normalization and verified artifact evidence; test malformed/infected files and scanner/converter failures. |
+| H4 | P2002 handling may accept duplicate or conflicting payment events. | Confirmed integrity/idempotency defect in an unmounted helper: same provider event ID previously could be classified as replay without matching payload and attempt. | Fixed in helper; integration risk remains High until provider wiring. | Replay accepted only when stored payload SHA-256 and attempt ID match. Conflicting reuse returns 409. Unit tests cover both outcomes; unknown P2002 errors still propagate. | Provider integration must verify concurrent PostgreSQL behavior and raw signed payloads before mounting endpoint. |
+
+## Medium
+
+| ID | Original finding | Current evidence and classification | Revised severity | Correction / regression coverage | Remaining dependency |
+|---|---|---|---|---|---|
+| M1 | No final hosted reverse-proxy trust boundary is established. | Confirmed deployment dependency, not a demonstrated spoofing flaw. Express does not globally trust forwarding headers; hosted hop topology is not selected. This is fail-closed for spoofing but may attribute `req.ip` to the immediate proxy. | Medium operational/rate-limit accuracy risk. | No `trust proxy=true` added. Existing proxy tests cover selected header forwarding. | Hosted infrastructure must document exact trusted hops and set only that boundary; verify rate-limit IP behavior end to end. |
+| M2 | OTP HMAC secret reused Resend API credentials. | Confirmed key separation defect. | Fixed; Medium during secret cutover only. | Added dedicated `OTP_SECRET` with 32-character minimum, required when shopkeeper email delivery is enabled. Config tests cover missing/short/valid values. | Challenges created with former key become unverifiable after rotation; let five-minute TTL pass or invalidate outstanding challenges before activation. |
+| M3 | Email interpolation may permit injection. | Raw SMTP-header injection is a false positive here: Resend receives structured JSON, subjects are fixed, and dynamic HTML text is escaped. | No raw-header vulnerability found. | No untrusted subject/header interpolation added. Email tests use a mocked provider. | Preserve structured API use if provider changes; template additions require escaping review. |
+| M4 | Recipient email validation is missing. | Confirmed validation gap at the delivery boundary. | Fixed; Low residual provider deliverability risk. | `sendEmail()` validates recipients before fetch; sender configuration rejects control characters. Tests assert malformed recipient causes no provider request. | Provider-side domain verification/deliverability configuration remains operational work. |
+| M5 | Registration may continue when email delivery is disabled; determine whether unverified registration gains privileges. | Current source shows `/register` creates only a pending `RegistrationRequest`; no `User` exists before admin approval. Approval creates a `cafe_owner`. Owner password login creates an OTP challenge, and only successful OTP verification creates a session. If email delivery is disabled, challenge creation fails closed with 503. Provider acceptance itself does not authenticate an address. No path from a pending registration to a privileged session was found. | False positive as an authentication bypass; registration can still collect pending applications while delivery is disabled. | No auth behavior change needed. Admin integration verifies pending registration creates no user; auth integration verifies shopkeeper login returns a challenge with no cookie, OTP verification is one-time, and failed delivery fails closed. | If product policy requires blocking intake when delivery is disabled, that is a registration/product availability decision, not a privilege escalation fix. Super Admin remains separately MFA-blocked in production. |
+| M6 | Cleanup may leave orphaned objects or dangling records when storage/database steps fail. | Partly valid failure-mode concern. Cleanup deletes only an identified expired file's DB-owned object key, then transactionally updates file/quota state. If DB work fails after object deletion, metadata can temporarily point to a missing object until retry; deletion is idempotent. No arbitrary-key or cross-tenant delete path found. | Low liveness/consistency risk; retry/observability dependency. | Existing cleanup tests cover expiry, ordering, retry and quota behavior. No broad cleanup or unidentified deletion added. | Before derived artifacts exist, extend lifecycle to normalized/preview objects with exact DB-owned keys and retry/retention observability. Validate retry behavior against chosen durable storage. |
+| M7 | Customer upload authorization and URL-generation rate limiting may be missing. | Upload session creation has shop/order binding, expiry, hashed one-use credentials and per-shop active-session limits. No customer upload or signed-URL HTTP endpoint is mounted; therefore missing route-level controls are an incomplete feature, not a reachable endpoint vulnerability. Registration/login rate limits are separate and present. | High prerequisite before exposing upload; not currently remotely reachable. | Upload-session unit/integration tests cover credential binding, expiry, replay, malformed IDs and concurrency. Key format is order-scoped. | Secure document pipeline integration must add route-level abuse limits, atomic quota reservation, bounded streaming and tenant-isolation tests before endpoint mount. |
+
+## Low or informational
+
+| ID | Original finding | Current evidence and classification | Revised severity | Correction / regression coverage | Remaining dependency |
+|---|---|---|---|---|---|
+| L1 | Six-digit OTP entropy may be insufficient. | The code uses `crypto.randomInt(0, 1_000_000)` and pads to six digits (about 20 bits). Challenge lifetime is five minutes; attempts are capped at five; account/IP throttles, resend limits and atomic one-use verification apply. Six digits are appropriate for this short-lived email proof flow. | Accepted risk with existing controls. | OTP integration tests cover expiry, wrong-code lockout, replay, resend cooldown and concurrent verification. | Keep monitoring throttling and delivery abuse; do not replace email OTP with TOTP absent a product requirement. |
+| L2 | Thirty-second OTP resend cooldown. | Cooldown is combined with ten sends per challenge/day, user/day and IP/day limits, plus IP request throttles. | Low; accepted with layered limits. | Auth integration tests cover cooldown, daily/rate limits and provider failure. | Review operational telemetry after hosted email delivery is enabled. |
+| L3 | Password policy is length-only; consider breach screening and minimum length. | Current `passwordSchema` requires 12–128 characters and does not impose composition rules. Argon2id is used for new hashes; legacy scrypt is upgraded after correct authentication; hash operations are bounded and login attempts throttled. No compromised-password corpus/check is present. A length-only policy can still admit common strings, but the audit provides no evidence of an account compromise or a specific deployed weak password. | Low residual hardening opportunity; no confirmed exploit. | No code change: minimum is already 12 and composition rules would not establish strength. Existing auth tests cover Argon2id, legacy upgrade and malformed hashes. | Product/security owner can select a maintained offline breach corpus or privacy-preserving screening approach. Do not claim breached-password protection until implemented and tested. |
+| L4 | Refund states exist without operational provider refund/reconciliation handling. | Confirmed incomplete payment functionality; no live provider or refund adapter is mounted. | Medium product/integration blocker; no current live refund operation. | Provider-independent payment states and gates remain; no refund was triggered. | Payment verification integration must specify provider refund API, idempotency, reconciliation, failure handling and operator audit. |
+
+## Additional OTP randomness report
+
+The separate report of `Math.random()` for OTPs is an outdated false positive. Current `newCode()` uses Node's cryptographic `randomInt()` and six-digit zero-padding. No replacement was necessary.
+
+## Super Admin MFA integration update (2026-12-29)
+
+The isolated MFA module is now integrated into canonical login, database
+persistence, and frontend login/settings flows. The new additive migration is
+`202612290005_super_admin_mfa`; it is not applied. Production Super Admin login
+remains fail-closed unless `SUPER_ADMIN_MFA_ENABLED=true` and the MFA secrets are
+configured. A trusted interactive bootstrap script performs first enrollment
+without a public unauthenticated bootstrap route or password-only privileged
+session.
+
+Remaining verification: run the guarded PostgreSQL integration suite after a
+separately authorized application of the migration; test concurrent TOTP and
+recovery-code consumption, expiry, challenge/account binding, and session
+creation. The source handoff reported only in-memory repository concurrency
+tests, not DB-backed guarantees. No independent cryptographic security review
+was found in the source worktree. Keep the feature disabled until these checks,
+key custody/rotation, and operator recovery have been reviewed.
+
+## Integration dependency map
+
+- **Secure document pipeline:** C4, H2, H3, M6 and M7 need exact integration of authenticated session issuance, bounded upload, atomic quota lifecycle, durable quarantine, actual-content validation, scanning, normalization, trusted per-file evidence and tenant-scoped original/quarantine/preview access. Keep print eligibility fail-closed until evidence exists.
+- **Super Admin MFA:** The integrated implementation uses persistent enrollment/challenge/recovery records and conditional updates; migration `202612290005_super_admin_mfa` is pending and DB-backed concurrency tests have not yet passed. Keep the production block/setting fail-closed until migration, tests, independent crypto review, managed key custody and operator recovery are approved.
+- **Payment verification:** C1, C2, H4 and L4 remain dependent on provider selection, merchant onboarding, raw signature validation, idempotency/replay handling, refunds and reconciliation. Razorpay remains pending/disabled; dynamic UPI QR or user-entered references are not verification.
+- **Hosted infrastructure and reverse proxy:** M1 requires selected topology and exact trusted proxy hops. Validate TLS, forwarded IP behavior, email delivery/OTP secret provisioning, durable quarantine, scanner/normalizer operation, retention and recovery before staging is considered ready.
+
+## Verification record
+
+Baseline and Phase 1 remediation checks recorded for the current source:
+
+- Backend unit and PostgreSQL integration suite: **22 files, 118 passed, 0 failed, 0 skipped**; integration suite used the guarded `print_helper_integration_test` database.
+- Frontend unit suite: **8 files, 33 passed, 0 failed, 0 skipped**.
+- Playwright: **11 passed, 0 failed, 0 skipped**, local synthetic fixtures.
+- Shared proxy: **8 passed, 0 failed, 0 skipped**; Vercel proxy: **3 passed, 0 failed, 0 skipped**.
+- Prisma validation, backend/frontend typechecks and builds passed. No schema or applied migration was changed for this remediation.
+- `git diff --check` passed.
+
+These checks do not establish real R2, ClamAV, LibreOffice, hosted proxy/IP topology, Razorpay, refunds, or unintegrated original/quarantine upload behavior.
