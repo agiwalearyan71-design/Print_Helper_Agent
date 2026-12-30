@@ -5,6 +5,7 @@ import { ApiError, getAdmin, getDashboard, signOut } from './services/adminApi';
 import { CustomerPortal } from './features/customer/CustomerPortal';
 import { OwnerApp } from './features/shop/OwnerApp';
 import { LoginForm } from './features/auth/LoginForm';
+import { CreateAccountForm, ForgotPasswordPanel } from './features/auth/AccountActions';
 type State =
   | { kind: 'loading' }
   | { kind: 'denied' | 'error'; message: string; status?: number }
@@ -21,7 +22,8 @@ export default function App() {
 function AdminApp() {
   const [state, setState] = useState<State>({ kind: 'loading' }),
     [count, setCount] = useState(0),
-    [logoutError, setLogoutError] = useState('');
+    [logoutError, setLogoutError] = useState(''),
+    [authView, setAuthView] = useState<'login' | 'register' | 'forgot'>('login');
   useEffect(() => {
     const controller = new AbortController();
     let live = true;
@@ -96,7 +98,31 @@ function AdminApp() {
           {state.kind === 'loading' ? 'Verifying the server session…' : state.message}
         </p>
         {state.kind === 'denied' && state.status === 401 && (
-          <LoginForm onSuccess={() => setCount((c) => c + 1)} />
+          authView === 'register' ? (
+            <CreateAccountForm onBack={() => setAuthView('login')} />
+          ) : authView === 'forgot' ? (
+            <ForgotPasswordPanel onBack={() => setAuthView('login')} />
+          ) : (
+            <>
+              <LoginForm onSuccess={() => setCount((c) => c + 1)} />
+              <div className="mt-3 flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  className="button flex-1"
+                  onClick={() => setAuthView('register')}
+                >
+                  Create new account
+                </button>
+                <button
+                  type="button"
+                  className="button flex-1"
+                  onClick={() => setAuthView('forgot')}
+                >
+                  Forgot password
+                </button>
+              </div>
+            </>
+          )
         )}
         {state.kind !== 'loading' && state.status !== 401 && (
           <button

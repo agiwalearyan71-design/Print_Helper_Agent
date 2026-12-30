@@ -158,6 +158,34 @@ export async function resendSignInCode(challengeId: string) {
     Pick<LoginChallenge, 'expiresInSeconds' | 'resendAfterSeconds'>
   >;
 }
+export type RegistrationPayload = {
+  shopName: string;
+  username: string;
+  email: string;
+  password: string;
+  contactPhone: string;
+  address: string;
+};
+
+export async function registerAccount(payload: RegistrationPayload) {
+  const response = await authFetch('/api/v1/auth/register', {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  if (!response.ok)
+    throw await authError(response, 'Unable to submit registration request.', (code) => {
+      if (response.status === 409 || code === 'CONFLICT')
+        return 'Username or email is already registered.';
+      if (response.status === 429) return 'Too many registration attempts. Try again later.';
+      if (response.status === 400 || code === 'INVALID_INPUT')
+        return 'Check your details (password must be at least 12 characters).';
+      return '';
+    });
+  return response.json() as Promise<{ id: string; status: string; createdAt: string }>;
+}
+
 export async function signOut() {
   const response = await fetch(base + '/api/v1/auth/logout', {
     method: 'POST',
