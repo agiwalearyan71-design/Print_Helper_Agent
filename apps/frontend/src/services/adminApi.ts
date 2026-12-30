@@ -194,6 +194,22 @@ export async function signOut() {
   if (!response.ok) throw new ApiError(response.status, 'Unable to sign out. Please retry.');
 }
 
+export type PendingRegistration = {
+  id: string;
+  shopName: string;
+  username: string;
+  email: string;
+  contactPhone: string;
+  address: string;
+  status: string;
+  reviewNote: string | null;
+  createdAt: string;
+};
+
+export function getPendingRegistrations(signal?: AbortSignal) {
+  return read<PendingRegistration[]>('/api/v1/admin/registrations?status=pending', signal);
+}
+
 export async function adminMutation(path: string, data?: unknown) {
   const response = await fetch(base + '/api/v1/admin' + path, {
     method: 'POST',

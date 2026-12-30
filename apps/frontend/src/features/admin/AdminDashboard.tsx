@@ -20,6 +20,7 @@ import { Metric } from '../../components/DataTable';
 import { sections, type DashboardData, type Section } from './types';
 import { formatMoney } from './model';
 import { Shops } from './Shops';
+import { PendingRegistrations } from './PendingRegistrations';
 import { Sessions, Devices, Health, Subscriptions, Logs } from './OtherSections';
 import { SuperAdminMfaSettings } from './SuperAdminMfaSettings';
 const sectionIcons: Record<Section, LucideIcon> = {
@@ -93,6 +94,7 @@ export function AdminDashboard({
           ))}
         </div>
       )}
+      {section === 'shops' && !preview && <PendingRegistrations onApproved={onRefresh} />}
       {section === 'shops' && (
         <Shops shops={data.shops} onRefresh={preview ? undefined : onRefresh} />
       )}
